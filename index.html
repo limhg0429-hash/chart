@@ -133,6 +133,34 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
       <div class="m" style="font-size:11px;margin-top:4px">스무딩은 MFI 값을 지정한 길이만큼 평균(SMA) 내서 선을 부드럽게 해요. 80 위 과매수, 20 아래 과매도.</div>
     </div>
 
+    <div class="card" data-tab="set">
+      <h3>청산 표시</h3>
+      <div class="row"><label><input type="checkbox" id="lqOn" checked> 청산 표시</label></div>
+      <div class="row"><span>최소 금액 ($)</span><input id="lqMin" type="number" min="100" step="1000" value="5000"></div>
+      <div class="row"><span>표시</span><select id="lqSide"><option value="both">롱·숏 모두</option><option value="long">롱 청산만</option><option value="short">숏 청산만</option></select></div>
+      <div class="row"><label><input type="checkbox" id="lqLbl" checked> 금액 글자 표시</label></div>
+      <div class="m" style="font-size:11px;margin-top:4px;line-height:1.6">
+        <span style="color:#f59e0b">●</span> 주황 (봉 아래): 롱 청산 (강제 매도)<br>
+        <span style="color:#a78bfa">●</span> 보라 (봉 위): 숏 청산 (강제 매수)<br>
+        바이낸스·바이비트·OKX 합산. 한 봉 안의 청산은 합쳐서 1개로 보여요. 거래소가 과거 청산을 안 알려줘서 <b>차트를 열어 둔 동안만</b> 쌓여요 (이 브라우저에 7일 보관). 바이낸스는 1초에 가장 큰 1건만 보내서 실제보다 적게 잡혀요.<br><span id="lqStat"></span>
+      </div>
+    </div>
+
+    <div class="card" data-tab="set">
+      <h3>큰 체결 표시</h3>
+      <div class="row"><label><input type="checkbox" id="bgOn" checked> 큰 체결 표시</label></div>
+      <div class="row"><span>기준</span><select id="bgMode"><option value="auto">자동 (평균 + 표준편차)</option><option value="fixed">고정 금액</option></select></div>
+      <div class="row"><span>민감도 (표준편차 배수)</span><input id="bgK" type="number" min="1.5" max="50" step="0.5" value="10"></div>
+      <div class="row"><span>자동 기준 시간 (분)</span><input id="bgMin" type="number" min="5" max="30" value="30"></div>
+      <div class="row"><span>고정 금액 ($)</span><input id="bgFix" type="number" min="25000" step="25000" value="250000"></div>
+      <div class="row"><label><input type="checkbox" id="bgLbl" checked> 금액 글자 표시</label></div>
+      <div class="m" style="font-size:11px;margin-top:4px;line-height:1.6">
+        <span style="color:#2dd4bf">■</span> 청록 (봉 아래): 시장가 매수가 한 가격에 몰림<br>
+        <span style="color:#fb7185">■</span> 분홍 (봉 위): 시장가 매도가 한 가격에 몰림<br>
+        같은 가격·같은 방향 체결이 0.01초 안에 이어진 묶음의 금액 기준이에요 (바이낸스). 자동은 최근 N분 묶음의 평균 + 표준편차×민감도이고, 민감도를 낮추면 더 많이 떠요. 기준을 바꾸면 화면의 과거 표시도 다시 판정해요. 진입 신호가 아니라 상황 확인용이에요 (예전 '매도 흡수' 검증에서 효과 없었음).<br><span id="bgStat"></span>
+      </div>
+    </div>
+
     <div class="card" data-tab="set" style="display:none">
       <h3>매수세 설정</h3>
       <div class="row"><span>증감 비교 봉 수</span><input id="flowM" type="number" min="1" max="100" value="5"></div>
@@ -500,6 +528,112 @@ function layoutBands(P){
   P.bandSep.forEach((sp, j) => { if (j < n-1){ sp.style.display = ''; sp.style.top = ((j+1)/n*100)+'%'; } else sp.style.display = 'none'; });
 }
 
+// ---------- 청산 / 큰 체결 (LiquidityMapperFast 방식 참고, MIT) ----------
+const FL = { sym:null, liq:[], big:[], stats:[], open:new Map(), seen:new Set(), okxCt:1, dirtySave:false, thrCache:{t:0,v:null} };
+const FL_WIN = 10, FL_FLOOR = 25000, LIQ_KEEP = 7*864e5, BIG_KEEP = 12*3600e3;
+const fmtUsd = v => v >= 1e6 ? (v/1e6).toFixed(1)+'M' : Math.round(v/1000)+'K';
+function flLoad(sym){
+  FL.sym = sym; FL.open = new Map(); FL.stats = []; FL.seen = new Set(); FL.thrCache = {t:0,v:null};
+  try { FL.liq = JSON.parse(store.get('liq-'+sym) || '[]'); } catch(e){ FL.liq = []; }
+  try { FL.big = JSON.parse(store.get('big-'+sym) || '[]'); } catch(e){ FL.big = []; }
+  const now = Date.now(); FL.liq = FL.liq.filter(x => now - x[0] < LIQ_KEEP); FL.big = FL.big.filter(x => now - x[0] < BIG_KEEP);
+  FL.liq.forEach(x => FL.seen.add(x.join('|'))); FL.big.forEach(x => FL.seen.add('b'+x[0]+'|'+x[1]+'|'+x[2]));
+}
+function flSave(){
+  if (!FL.dirtySave || !FL.sym) return; FL.dirtySave = false;
+  if (FL.liq.length > 5000) FL.liq = FL.liq.slice(-5000);
+  if (FL.big.length > 30000) FL.big = FL.big.slice(-30000);
+  store.set('liq-'+FL.sym, JSON.stringify(FL.liq)); store.set('big-'+FL.sym, JSON.stringify(FL.big));
+}
+setInterval(flSave, 15000); window.addEventListener('beforeunload', flSave);
+// 청산: [시각ms, 1=숏 청산 / -1=롱 청산, 가격, USD, 거래소]
+function addLiq(t, side, price, usd, ex){
+  if (!(usd > 0) || !(t > 0)) return;
+  const row = [t, side, +(+price).toPrecision(8), Math.round(usd), ex], key = row.join('|');
+  if (FL.seen.has(key)) return; FL.seen.add(key);
+  FL.liq.push(row); FL.dirtySave = true; S.dirty = true;
+}
+// 큰 체결 후보: [시작ms, 1=매수 / -1=매도, 가격, USD]
+function closeGroup(g){
+  FL.stats.push([g.t1, g.usd]);
+  if (g.usd >= FL_FLOOR){ const k = 'b'+g.t0+'|'+g.side+'|'+g.p; if (!FL.seen.has(k)){ FL.seen.add(k); FL.big.push([g.t0, g.side, g.p, Math.round(g.usd)]); FL.dirtySave = true; if (g.usd >= (bigThr() || Infinity)) S.dirty = true; } }
+}
+function addFill(T, p, q, isSell){
+  const side = isSell ? -1 : 1, key = side + '|' + p, usd = p*q, g = FL.open.get(key);
+  if (g && T - g.t1 <= FL_WIN && T >= g.t0){ g.usd += usd; g.t1 = Math.max(g.t1, T); }
+  else { if (g) closeGroup(g); FL.open.set(key, { t0:T, t1:T, side, p, usd }); }
+}
+setInterval(() => { const now = Date.now(); for (const [k,g] of FL.open){ if (now - g.t1 > 1500){ closeGroup(g); FL.open.delete(k); } } }, 500);
+function bigThr(){
+  if ($('bgMode').value === 'fixed') return Math.max(FL_FLOOR, +$('bgFix').value || 250000);
+  const now = Date.now(); if (now - FL.thrCache.t < 1000) return FL.thrCache.v;
+  const span = Math.min(30, Math.max(5, +$('bgMin').value || 30))*60000, k = Math.max(1.5, +$('bgK').value || 10);
+  let i = 0; while (i < FL.stats.length && FL.stats[i][0] < now - 60*60000) i++; if (i) FL.stats.splice(0, i);
+  let n = 0, s = 0, s2 = 0; for (const [t,u] of FL.stats){ if (t >= now - span){ n++; s += u; s2 += u*u; } }
+  let v = null; if (n >= 200){ const m = s/n, sd = Math.sqrt(Math.max(0, s2/n - m*m)); v = Math.max(FL_FLOOR, m + k*sd); }
+  FL.thrCache = { t:now, v }; return v;
+}
+async function flBackfill(sym, gen){
+  try {
+    const span = Math.min(30, Math.max(5, +$('bgMin').value || 30))*60000, start0 = Date.now() - span;
+    let all = await fj('https://fapi.binance.com/fapi/v1/aggTrades?symbol='+sym+'&limit=1000');
+    for (let n=0; n<40 && all.length && all[0].T > start0; n++){
+      if (gen !== S.gen) return;
+      const from = all[0].a - 1000; if (from < 0) break;
+      const more = await fj('https://fapi.binance.com/fapi/v1/aggTrades?symbol='+sym+'&limit=1000&fromId='+from);
+      const a0 = all[0].a; all = more.filter(x => x.a < a0).concat(all);
+      await new Promise(r => setTimeout(r, 120));
+    }
+    if (gen !== S.gen) return;
+    const open = new Map(), stats = [];
+    const close = g => { stats.push([g.t1, g.usd]); if (g.usd >= FL_FLOOR){ const k = 'b'+g.t0+'|'+g.side+'|'+g.p; if (!FL.seen.has(k)){ FL.seen.add(k); FL.big.push([g.t0, g.side, g.p, Math.round(g.usd)]); } } };
+    const lastT = all.length ? all[all.length-1].T : 0;
+    for (const x of all){ if (x.T < start0) continue; const side = x.m ? -1 : 1, p = +x.p, key = side+'|'+p, usd = p * +x.q, g = open.get(key);
+      if (g && x.T - g.t1 <= FL_WIN){ g.usd += usd; g.t1 = x.T; } else { if (g) close(g); open.set(key, { t0:x.T, t1:x.T, side, p, usd }); } }
+    for (const g of open.values()) if (g.t1 < lastT - 2000) close(g);
+    FL.big.sort((a,b) => a[0]-b[0]);
+    FL.stats = stats.concat(FL.stats).sort((a,b) => a[0]-b[0]); FL.thrCache.t = 0; FL.dirtySave = true; S.dirty = true;
+  } catch(e){}
+}
+async function flStart(){
+  const sym = S.sym, gen = S.gen; flLoad(sym);
+  try { const j = await fj('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId='+okxId(sym)); FL.okxCt = +j.data?.[0]?.ctVal || 1; } catch(e){ FL.okxCt = 1; }
+  if (gen !== S.gen) return;
+  sock('okxliq', 'wss://ws.okx.com:443/ws/v5/public',
+    ws => ws.send(JSON.stringify({ op:'subscribe', args:[{ channel:'liquidation-orders', instType:'SWAP' }] })),
+    m => { if (m.arg?.channel !== 'liquidation-orders' || !m.data) return;
+      for (const d of m.data){ if (d.instId !== okxId(S.sym)) continue;
+        for (const x of (d.details||[])){ const long = x.posSide === 'long' || (x.posSide !== 'short' && x.side === 'sell'); const px = +x.bkPx; addLiq(+x.ts, long ? -1 : 1, px, (+x.sz) * FL.okxCt * px, 'okx'); } } },
+    'ping', 25000);
+  flBackfill(sym, gen);
+}
+function flowMarks(P, T){
+  const k = P.k; if (!k.length) return [];
+  const ms = TFMS[P.tf], t0 = k[0].t, t1 = k[k.length-1].t + ms, bars = new Map();
+  const slot = t => { if (t < t0 || t >= t1) return null; const i = barIdx(P, t); if (i < 0 || t >= k[i].t + ms) return null; let o = bars.get(i); if (!o){ o = { b:0, s:0, lq:0, sq:0 }; bars.set(i, o); } return o; };
+  const lqMn = Math.max(100, +$('lqMin').value || 5000);
+  if ($('lqOn').checked){
+    const sd = $('lqSide').value;
+    for (const x of FL.liq){ if (x[3] < lqMn) continue; if (sd === 'long' && x[1] !== -1) continue; if (sd === 'short' && x[1] !== 1) continue; const o = slot(x[0]); if (!o) continue; if (x[1] === -1) o.lq += x[3]; else o.sq += x[3]; }
+  }
+  const thr = $('bgOn').checked ? bigThr() : null;
+  if (thr){ for (const x of FL.big){ if (x[3] < thr) continue; const o = slot(x[0]); if (!o) continue; if (x[1] === 1) o.b += x[3]; else o.s += x[3]; } }
+  const out = [], lqL = $('lqLbl').checked, bgL = $('bgLbl').checked;
+  const sz = (v, base) => Math.min(2.2, Math.max(0.8, 0.8 + 0.45*Math.log2(Math.max(1, v/base))));
+  for (const [i,o] of bars){ const time = T(k[i]);
+    if (o.lq) out.push({ time, position:'belowBar', color:'#f59e0b', shape:'circle', size:sz(o.lq, lqMn), text: lqL ? '롱청 '+fmtUsd(o.lq) : '' });
+    if (o.sq) out.push({ time, position:'aboveBar', color:'#a78bfa', shape:'circle', size:sz(o.sq, lqMn), text: lqL ? '숏청 '+fmtUsd(o.sq) : '' });
+    if (o.b) out.push({ time, position:'belowBar', color:'#2dd4bf', shape:'square', size:sz(o.b, thr), text: bgL ? '매수 '+fmtUsd(o.b) : '' });
+    if (o.s) out.push({ time, position:'aboveBar', color:'#fb7185', shape:'square', size:sz(o.s, thr), text: bgL ? '매도 '+fmtUsd(o.s) : '' });
+  }
+  if (P === P1){
+    const since = FL.liq.length ? new Date(FL.liq[0][0] + KST*1000).toISOString().slice(5,16).replace('T',' ') : null;
+    $('lqStat').textContent = '저장된 청산 ' + FL.liq.length + '건' + (since ? ' (' + since + '부터)' : ' (아직 없음)');
+    $('bgStat').textContent = thr ? '지금 기준 $' + fmtUsd(thr) + ' 이상' : ($('bgOn').checked ? '기준 계산 중… (체결 데이터 모으는 중)' : '');
+  }
+  return out;
+}
+
 // ---------- 렌더 ----------
 function dvdiColors(k){
   const per = Math.max(2, +$('dvdiPer').value || 13), sm = Math.max(1, +$('dvdiSm').value || 6), fm = +$('dvdiF').value || 2.618, smu = +$('dvdiS').value || 4.236;
@@ -586,7 +720,7 @@ function renderPanel(P){
     const first = ['cvd','cmf','mfi','vpt'].find(x => series[x]);
     P.subSeries = first ? P.ind[first] : null; P.subMap = first ? new Map(series[first].filter(x=>x.value!=null).map(x=>[x.time, x.value])) : null;
     layoutBands(P);
-    P.cand.setMarkers(sigMarks(P, T).concat(dotMarks(P, T)).sort((a,b)=>a.time-b.time));
+    P.cand.setMarkers(sigMarks(P, T).concat(dotMarks(P, T), flowMarks(P, T)).sort((a,b)=>a.time-b.time));
   }
   // 거래량
   const tfms = TFMS[P.tf], k1start = S.k1.length ? S.k1[0].t : Infinity, mode = 'total';
@@ -656,6 +790,8 @@ document.querySelectorAll('.indChk').forEach(cb => { cb.checked = !!IND_ON[cb.va
 { const so = $('sigOn'), sv = store.get('sigOn'); if (sv!=null) so.checked = sv==='1'; so.addEventListener('change', () => { store.set('sigOn', so.checked?'1':'0'); render(); }); }
 { const jc = $('joinC'), sv = store.get('joinC'); if (sv!=null) jc.checked = sv==='1'; jc.addEventListener('change', () => { store.set('joinC', jc.checked?'1':'0'); render(); }); }
 ['flowM'].forEach(id => { const el0 = $(id); const sv = store.get(id); if (sv) el0.value = sv; el0.addEventListener('input', () => { store.set(id, el0.value); render(); }); });
+['lqOn','lqLbl','bgOn','bgLbl'].forEach(id => { const el0 = $(id), sv = store.get(id); if (sv!=null) el0.checked = sv==='1'; el0.addEventListener('change', () => { store.set(id, el0.checked?'1':'0'); render(); }); });
+['lqMin','lqSide','bgMode','bgK','bgMin','bgFix'].forEach(id => { const el0 = $(id), sv = store.get(id); if (sv) el0.value = sv; const f = () => { if (el0.value !== ''){ store.set(id, el0.value); FL.thrCache.t = 0; render(); } }; el0.addEventListener('input', f); el0.addEventListener('change', f); });
 $('dual').addEventListener('change', e => { $('p2').style.display = e.target.checked ? '' : 'none'; render(); });
 function updateBasis(){
   const b = S.k1.length ? S.k1[S.k1.length-1].c : null, m = S.mexc.last, prec = lastPrec ?? 2;
@@ -712,12 +848,15 @@ function sock(id, url, onOpen, onMsg, ping, pingMs){
   ws.onclose = () => { clearInterval(pt); if (gen === S.gen){ if (S.exSt[id]==='실시간') S.exSt[id] = '재연결'; setTimeout(()=>{ if (gen === S.gen) sock(id, url, onOpen, onMsg, ping, pingMs); }, 3000); } };
 }
 function connectBinance(pi){
-  const gen = S.gen, lo = S.sym.toLowerCase(), ws = new WebSocket(BN_PATHS[pi] + `${lo}@kline_1m/${lo}@kline_5m`);
+  const gen = S.gen, lo = S.sym.toLowerCase(), ws = new WebSocket(BN_PATHS[pi] + `${lo}@kline_1m/${lo}@kline_5m/${lo}@aggTrade/${lo}@forceOrder`);
   let got = false; S.socks.push(ws);
   const guard = setTimeout(()=>{ if (!got){ ws.onclose = null; try{ ws.close(); }catch(e){} if (gen===S.gen) connectBinance(1-pi); } }, 10000);
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch(err){ return; }
-    if (!m.data?.k) return;
+    const dd = m.data; if (!dd) return;
+    if (dd.e === 'aggTrade'){ addFill(dd.T, +dd.p, +dd.q, dd.m); return; }
+    if (dd.e === 'forceOrder'){ const o = dd.o; if (o){ const px = +o.ap || +o.p; addLiq(o.T, o.S === 'SELL' ? -1 : 1, px, (+o.z || +o.q) * px, 'binance'); } return; }
+    if (!dd.k) return;
     if (!got){ got = true; $('conn').textContent = '실시간'; $('conn').style.color = '#26a69a'; S.exSt.binance = '실시간'; }
     const k = m.data.k, bar = { t:k.t, o:+k.o, h:+k.h, l:+k.l, c:+k.c, v:+k.v, q:+k.q, tb:+k.V };
     if (k.i==='1m'){ upsert(S.k1, bar); S.vol.binance.set(k.t, +k.q); } else upsert(S.k5, bar);
@@ -730,8 +869,9 @@ function connectAll(){
   const s = S.sym, live = id => { if (S.exSt[id] !== '없음' || id==='mexc') S.exSt[id] = '실시간'; };
   connectBinance(0);
   sock('bybit', 'wss://stream.bybit.com/v5/public/linear',
-    ws => { ws.send(JSON.stringify({ op:'subscribe', args:[`kline.1.${s}`] })); live('bybit'); },
-    m => { if (m.topic && m.data) m.data.forEach(d => { S.vol.bybit.set(+d.start, +d.turnover); }); S.dirty = true; },
+    ws => { ws.send(JSON.stringify({ op:'subscribe', args:[`kline.1.${s}`, `allLiquidation.${s}`] })); live('bybit'); },
+    m => { if (m.topic && m.topic.startsWith('allLiquidation') && m.data){ (Array.isArray(m.data) ? m.data : [m.data]).forEach(d => { if (d.s === S.sym) addLiq(+d.T, d.S === 'Buy' ? -1 : 1, +d.p, (+d.v)*(+d.p), 'bybit'); }); return; }
+      if (m.topic && m.data) m.data.forEach(d => { S.vol.bybit.set(+d.start, +d.turnover); }); S.dirty = true; },
     JSON.stringify({op:'ping'}), 20000);
   sock('okx', 'wss://ws.okx.com:8443/ws/v5/business',
     ws => { ws.send(JSON.stringify({ op:'subscribe', args:[{ channel:'candle1m', instId:okxId(s) }] })); live('okx'); },
@@ -1073,7 +1213,7 @@ loadToday(); setInterval(() => { if (!document.hidden) loadToday(); }, 60000);
 // ---------- 시작 ----------
 async function start(){
   S.gen++; clearLines();
-  try { await loadBase(); loadDraw(); connectAll(); PANELS.forEach(loadPanel); }
+  try { await loadBase(); loadDraw(); connectAll(); flStart(); PANELS.forEach(loadPanel); }
   catch(err){ $('conn').textContent = '바이낸스 연결 실패: ' + (err.message||err); $('conn').style.color = '#ef5350'; }
 }
 $('sym').addEventListener('change', e => { S.sym = e.target.value; start(); });
