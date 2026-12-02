@@ -76,9 +76,6 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
   #restBan{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:8;display:none;padding:8px 18px;border-radius:10px;font-size:20px;font-weight:700;background:rgba(40,22,26,.9);border:1px solid #7f3b45;color:#f1c4c9;pointer-events:none;text-align:center}
   #restBan small{display:block;font-size:12px;font-weight:400;color:#c9a3a8}
   #restBan.done{background:rgba(30,30,36,.92);border-color:#525866;color:#d6dde6}
-  .ck td{padding:2px 0;font-size:12px}
-  .ck td.c{text-align:center;width:36px}
-  .ck .ok{color:#7fb8a4}.ck .no{color:#b88088}.ck .na{color:#6b7280}
 </style>
 </head>
 <body>
@@ -113,24 +110,12 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
       <div id="cfgTfBtns" class="tfbtns"></div>
       <div id="cfgNow" style="margin:6px 0 2px;font-weight:700"></div>
       <div class="btns" style="margin:4px 0"><button id="cfgReset">이 타임프레임 값 지우기 (기본값으로)</button></div>
-      <div class="m" style="font-size:11px;line-height:1.6">위에서 고른 타임프레임의 값만 바뀌어요. 그 타임프레임으로 보는 차트에 바로 적용돼요. 각 차트 위 <b>⚙</b> 버튼을 누르면 그 차트의 타임프레임이 바로 선택돼요. "기본값"은 개별 값이 없는 타임프레임에 쓰여요. ✎ 표시 = 개별 값 있음.<br>해당 지표: DVDI 캔들색, MFI, VWAP</div>
+      <div class="m" style="font-size:11px;line-height:1.6">위에서 고른 타임프레임의 값만 바뀌어요. 그 타임프레임으로 보는 차트에 바로 적용돼요. 각 차트 위 <b>⚙</b> 버튼을 누르면 그 차트의 타임프레임이 바로 선택돼요. "기본값"은 개별 값이 없는 타임프레임에 쓰여요. ✎ 표시 = 개별 값 있음.<br>해당 지표: DVDI 캔들색, MFI</div>
     </div>
 
     <div class="card" data-tab="set">
-      <h3>VWAP</h3>
-      <div class="row"><label><input type="checkbox" id="vwOn" checked> VWAP 선 표시</label></div>
-      <div class="row"><label><input type="checkbox" id="vwBand"> ±1σ·±2σ 밴드</label></div>
-      <div class="row"><span>하루 시작 (공통)</span><select id="vwReset"><option value="utc">한국 09시 (UTC 0시)</option><option value="kst">한국 00시</option></select></div>
-      <div class="m" style="font-size:11px;margin-top:4px">하루 시작부터 (평균가 × 거래량) 누적 ÷ 거래량 누적. 바이낸스 1분봉 기준으로 계산해서 모든 타임프레임에서 같은 선이에요.</div>
-    </div>
-
-    <div class="card" data-tab="set">
-      <h3>진입 체크리스트·쉬는 시간 (공통)</h3>
-      <div class="row"><span>1분 EMA20/50 최소 간격 (%)</span><input id="ckGap" type="number" min="0" max="1" step="0.005" value="0.02"></div>
-      <div class="row"><span>장대봉 기준 (평균 몸통 대비 배수)</span><input id="ckBig" type="number" min="1.2" max="10" step="0.1" value="2.5"></div>
-      <div class="row"><span>장대봉 확인 범위 (최근 1분봉 수)</span><input id="ckBars" type="number" min="1" max="15" value="3"></div>
+      <h3>쉬는 시간 (공통)</h3>
       <div class="row"><span>청산 후 쉬는 시간 (분)</span><input id="restMin" type="number" min="1" max="120" value="15"></div>
-      <div class="m" style="font-size:11px;margin-top:4px">장대봉 = 몸통(시가~종가)이 직전 20봉 평균 몸통의 배수 이상인 1분봉 (진행 중인 봉 포함).</div>
     </div>
 
     <div class="card" data-tab="set">
@@ -159,13 +144,6 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
       <h3>매수세 설정</h3>
       <div class="row"><span>증감 비교 봉 수</span><input id="flowM" type="number" min="1" max="100" value="5"></div>
       <div class="m" style="font-size:11px;margin-top:4px">CVD 봉 수는 각 차트의 매수세 영역 왼쪽 위에서 차트마다 따로 정해요. 매수세 % = 시장가 매수가 전체 거래량에서 차지한 비율(바이낸스). 최근 봉일수록 비중을 크게 주는 지수 가중 방식이라, 큰 봉 하나 때문에 선이 절벽처럼 떨어졌다 튀는 일이 줄어요. 50% 위면 매수 우세. 증감은 지금 값과 M봉 전 값을 비교해요.</div>
-    </div>
-
-    <div class="card" data-tab="trade">
-      <h3>진입 체크리스트 <span class="m" style="font-weight:400">(마감 봉 기준)</span></h3>
-      <table class="ck" style="width:100%;border-collapse:collapse"><thead><tr><td class="m">항목</td><td class="c m">롱</td><td class="c m">숏</td></tr></thead><tbody id="ckBody"></tbody></table>
-      <div id="ckSum" class="big" style="margin-top:6px">-</div>
-      <div class="m" style="font-size:11px;margin-top:2px">모두 ✔일 때만, EMA20 근처 눌림 후 다시 방향대로 나오는 캔들에서 진입.</div>
     </div>
 
     <div class="card" data-tab="trade">
@@ -297,9 +275,6 @@ function makePanel(id, defTf){
   P.cand = P.chart.addCandlestickSeries({ upColor:'#f3f4f6', downColor:'#6b7280', borderVisible:true, borderUpColor:'#f3f4f6', borderDownColor:'#9ca3af', wickUpColor:'#f3f4f6', wickDownColor:'#9ca3af' });
   P.e20 = P.chart.addLineSeries(lineOpt('#ef4444'));
   P.e50 = P.chart.addLineSeries(lineOpt('#f59e0b'));
-  P.vw = P.chart.addLineSeries({ color:'#c9a227', lineWidth:2, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false });
-  const bandOpt = { color:'rgba(201,162,39,.45)', lineWidth:1, lineStyle:2, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false };
-  P.vwU1 = P.chart.addLineSeries(bandOpt); P.vwD1 = P.chart.addLineSeries(bandOpt); P.vwU2 = P.chart.addLineSeries(bandOpt); P.vwD2 = P.chart.addLineSeries(bandOpt);
   // 보조 차트: 매수세 %
   P.dHist = { setData(){} }; P.cvd = { setData(){} };
   P.dLine = P.sub.addLineSeries({ color:'#f3f4f6', lineWidth:2, priceScaleId:'cvd', priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:true,
@@ -534,7 +509,7 @@ function layoutBands(P){
 }
 
 // ---------- 타임프레임별 설정 ----------
-const TF_IDS = ['dvdiOn','dvdiPer','dvdiSm','dvdiF','dvdiS','mfiLen','mfiSm','mfiSmLen','flowM','vwOn','vwBand'];
+const TF_IDS = ['dvdiOn','dvdiPer','dvdiSm','dvdiF','dvdiS','mfiLen','mfiSm','mfiSmLen','flowM'];
 const cfgIsChk = id => $(id).type === 'checkbox';
 const cfgRd = id => cfgIsChk(id) ? $(id).checked : $(id).value;
 const cfgWr = (id, v) => { if (cfgIsChk(id)) $(id).checked = !!v; else $(id).value = v; };
@@ -543,56 +518,16 @@ for (const tf in TFC){ for (const id in TFC[tf]) if (!TF_IDS.includes(id)) delet
 const COMMON = {}; let CFG_EDIT = 'all';
 function cv(P, id){ const o = P && TFC[P.tf]; if (o && id in o) return o[id]; if (!(id in COMMON)) COMMON[id] = cfgRd(id); return COMMON[id]; }
 
-// ---------- VWAP / 진입 체크리스트 / 쉬는 시간 ----------
-function computeVwap(){
-  const k = S.k1; if (!k.length) return null;
-  const kst = $('vwReset').value === 'kst', day = t => Math.floor((t + (kst ? KST*1000 : 0)) / 864e5);
-  const out = new Map(); let d = null, pv = 0, vv = 0, p2 = 0;
-  for (const b of k){ const dd = day(b.t); if (dd !== d){ d = dd; pv = 0; vv = 0; p2 = 0; }
-    const tp = (b.h + b.l + b.c)/3; pv += tp*b.v; vv += b.v; p2 += tp*tp*b.v;
-    if (vv > 0){ const v = pv/vv; out.set(b.t, { v, sd: Math.sqrt(Math.max(0, p2/vv - v*v)) }); } }
-  return out;
-}
+// ---------- 쉬는 시간 ----------
 function restEnd(){ const m = Math.max(1, +$('restMin').value || 15)*60000, base = Math.max(S.lastClose || 0, +(store.get('restManual') || 0)); return base ? base + m : 0; }
 const restLeft = () => restEnd() - Date.now();
 const fmtLeft = ms => { const s = Math.ceil(ms/1000); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
 function dayDone(){ const td = S.today; if (!td) return null; if (td.losses >= 2) return '2패'; if (td.wins >= 1 && td.pnl > 0) return '수익 확보'; if (td.count >= 3) return '3회 완료'; return ''; }
-function ckRows(){
-  const k = S.k1, n = k.length, rows = [];
-  if (n < 80 || S.k5.length < 30) return null;
-  const e5 = emaArr(S.k5.map(x => x.c), 20), m5 = S.k5.length, a5 = e5[m5-2], b5 = e5[m5-3], d5 = a5 > b5 ? 1 : a5 < b5 ? -1 : 0;
-  rows.push(['5분 EMA20 방향', d5 > 0 ? '상승' : d5 < 0 ? '하락' : '평평', d5 > 0, d5 < 0]);
-  const cl = k.map(x => x.c), eF = emaArr(cl, 20), eS = emaArr(cl, 50), i = n-2, gap = Math.abs(eF[i]-eS[i])/k[i].c*100, mg = Math.max(0, +$('ckGap').value || 0);
-  const up = eF[i] > eS[i] && eF[i] > eF[i-3] && gap >= mg, dn = eF[i] < eS[i] && eF[i] < eF[i-3] && gap >= mg;
-  rows.push(['1분 EMA20/50', (eF[i] > eS[i] ? '20이 위' : '20이 아래') + ' · 간격 ' + gap.toFixed(3) + '%', up, dn]);
-  const last = k[n-1], vw = S.vwap && S.vwap.get(last.t);
-  if (vw){ const df = (last.c - vw.v)/vw.v*100; rows.push(['가격 vs VWAP', (df >= 0 ? '위 ' : '아래 ') + Math.abs(df).toFixed(2) + '%', df > 0, df < 0]); }
-  else rows.push(['가격 vs VWAP', '계산 중', null, null]);
-  const body = x => Math.abs(x.c - x.o), B = Math.max(1.2, +$('ckBig').value || 2.5), NB = Math.max(1, +$('ckBars').value || 3); let ago = null;
-  for (let j = n-1; j >= n-NB && j >= 21; j--){ let s = 0; for (let q = j-20; q < j; q++) s += body(k[q]); const avg = s/20; if (avg > 0 && body(k[j]) >= B*avg){ ago = n-1-j; break; } }
-  rows.push(['직전 장대봉', ago == null ? '없음' : (ago === 0 ? '지금 봉' : ago + '봉 전'), ago == null, ago == null]);
-  const dd = dayDone(), td = S.today;
-  if (dd == null) rows.push(['오늘 매매', '매매일지 연결 안 됨', null, null]);
-  else rows.push(['오늘 매매', dd ? dd + ', 오늘 종료' : td.count + '회 · ' + td.wins + '승 ' + td.losses + '패', !dd, !dd]);
-  const left = restLeft(); rows.push(['쉬는 시간', left > 0 ? fmtLeft(left) + ' 남음' : '끝', left <= 0, left <= 0]);
-  return rows;
-}
-function renderChecklist(){
-  const body = $('ckBody'); if (!body) return; const rows = ckRows();
-  if (!rows){ body.innerHTML = '<tr><td class="m" colspan="3">데이터 불러오는 중…</td></tr>'; $('ckSum').textContent = '-'; return; }
-  const mark = v => v === true ? '<span class="ok">✔</span>' : v === false ? '<span class="no">✘</span>' : '<span class="na">–</span>';
-  body.innerHTML = rows.map(r => '<tr><td>' + r[0] + '<br><span class="m" style="font-size:11px">' + r[1] + '</span></td><td class="c">' + mark(r[2]) + '</td><td class="c">' + mark(r[3]) + '</td></tr>').join('');
-  const use = rows.filter(r => !(r[2] == null && r[0] === '오늘 매매'));
-  const okL = use.every(r => r[2] === true), okS = use.every(r => r[3] === true);
-  const missL = use.filter(r => r[2] !== true).length, missS = use.filter(r => r[3] !== true).length;
-  $('ckSum').innerHTML = dayDone() ? '<span style="color:#b88088">오늘 매매 종료</span>' : okL ? '<span style="color:#7fb8a4">롱 조건 충족</span>' : okS ? '<span style="color:#7fb8a4">숏 조건 충족</span>' : '<span class="m">대기</span> <span class="m" style="font-size:12px;font-weight:400">(롱 ✘' + missL + ' · 숏 ✘' + missS + ')</span>';
-}
 function tickRest(){
   const ban = $('restBan'); if (!ban) return; const dd = dayDone(), left = restLeft();
   if (dd){ ban.className = 'done'; ban.style.display = 'block'; ban.innerHTML = '오늘 매매 종료<small>' + dd + ' · 내일 다시</small>'; }
   else if (left > 0){ ban.className = ''; ban.style.display = 'block'; ban.innerHTML = '쉬는 시간 ' + fmtLeft(left) + ' 남음<small>청산 후 ' + Math.max(1, +$('restMin').value || 15) + '분 재진입 금지</small>'; }
   else ban.style.display = 'none';
-  renderChecklist();
 }
 setInterval(tickRest, 1000);
 
@@ -625,19 +560,6 @@ function renderPanel(P){
   P.cand.setData(k.map((b,i)=>{ const c = candleOf(k, i); if (dCol){ c.color = dCol[i]; c.borderColor = dCol[i]; c.wickColor = dCol[i]; } return c; }));
   const ln = arr => k.map((b,i)=>arr[i]==null ? { time:T(b) } : { time:T(b), value:arr[i] });
   P.e20.setData([]); P.e50.setData([]);
-  { // VWAP (1분봉 기준 계산값을 각 봉 마지막 1분에 맞춤)
-    const VM = S.vwap, on = cv(P,'vwOn') && VM, band = on && cv(P,'vwBand'), ms = TFMS[P.tf], k1 = S.k1;
-    const ser = [P.vw, P.vwU1, P.vwD1, P.vwU2, P.vwD2];
-    if (!on || !k1.length) ser.forEach(s => s.setData([]));
-    else {
-      const lastT = k1[k1.length-1].t, firstT = k1[0].t;
-      const pts = k.map(b => { let key = ms >= 60000 ? b.t + ms - 60000 : Math.floor(b.t/60000)*60000; if (key > lastT) key = lastT; return key >= firstT ? VM.get(key) : null; });
-      const mk = f => k.map((b,i) => pts[i] ? { time:T(b), value:f(pts[i]) } : { time:T(b) });
-      P.vw.setData(mk(x => x.v));
-      if (band){ P.vwU1.setData(mk(x => x.v + x.sd)); P.vwD1.setData(mk(x => x.v - x.sd)); P.vwU2.setData(mk(x => x.v + 2*x.sd)); P.vwD2.setData(mk(x => x.v - 2*x.sd)); }
-      else [P.vwU1, P.vwD1, P.vwU2, P.vwD2].forEach(s => s.setData([]));
-    }
-  }
   { // 매수 우위 % = (시장가 매수 − 시장가 매도) / 거래량
     const d = k.map(b => b.v ? (2*(b.tb||0) - b.v) / b.v * 100 : 0);
     P.dHist.setData([]);
@@ -699,11 +621,11 @@ function renderPanel(P){
 function render(){
   if (!S.k1.length) return;
   lastPrec = precisionFor(S.k1[S.k1.length-1].c);
-  S.sigs = computeSigs(); S.vwap = computeVwap();
+  S.sigs = computeSigs();
   PANELS.forEach(P => { if (P===P2 && !$('dual').checked) return; renderPanel(P); });
   $('volLegend').innerHTML = 'total'==='stack' ? EX.filter(e=>e.on).map(e=>`<span><span class="dot" style="background:${e.color}"></span>${e.name}</span>`).join('') : '합산 거래량';
   $('pxB').textContent = S.k1[S.k1.length-1].c.toFixed(lastPrec);
-  updateBasis(); renderVolPanel(); renderChecklist();
+  updateBasis(); renderVolPanel();
 
 }
 function renderVolPanel(){
@@ -744,8 +666,7 @@ document.querySelectorAll('.indChk').forEach(cb => { cb.checked = !!IND_ON[cb.va
 { const jc = $('joinC'), sv = store.get('joinC'); if (sv!=null) jc.checked = sv==='1'; jc.addEventListener('change', () => { store.set('joinC', jc.checked?'1':'0'); render(); }); }
 ['flowM'].forEach(id => { const el0 = $(id); const sv = store.get(id); if (sv) el0.value = sv; el0.addEventListener('input', () => { store.set(id, el0.value); render(); }); });
 try { Object.keys(localStorage).filter(x => /^(liq|big)-/.test(x)).forEach(x => localStorage.removeItem(x)); } catch(e){}
-['vwOn','vwBand'].forEach(id => { const el0 = $(id), sv = store.get(id); if (sv!=null) el0.checked = sv==='1'; el0.addEventListener('change', () => { store.set(id, el0.checked?'1':'0'); render(); }); });
-['vwReset','ckGap','ckBig','ckBars','restMin'].forEach(id => { const el0 = $(id), sv = store.get(id); if (sv) el0.value = sv; const f = () => { if (el0.value !== ''){ store.set(id, el0.value); render(); tickRest(); } }; el0.addEventListener('input', f); el0.addEventListener('change', f); });
+['restMin'].forEach(id => { const el0 = $(id), sv = store.get(id); if (sv) el0.value = sv; const f = () => { if (el0.value !== ''){ store.set(id, el0.value); render(); tickRest(); } }; el0.addEventListener('input', f); el0.addEventListener('change', f); });
 $('restNow').addEventListener('click', () => { store.set('restManual', String(Date.now())); tickRest(); });
 TF_IDS.forEach(id => { if ($(id)) COMMON[id] = cfgRd(id); });
 { const box = $('cfgTfBtns'), has = tf => TFC[tf] && Object.keys(TFC[tf]).length, nameOf = tf => (TFS.find(x => x[0]===tf) || [tf,tf])[1] + '봉';
