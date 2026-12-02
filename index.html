@@ -109,8 +109,8 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
       <h3>타임프레임별 지표 설정</h3>
       <div id="cfgTfBtns" class="tfbtns"></div>
       <div id="cfgNow" style="margin:6px 0 2px;font-weight:700"></div>
-      <div class="btns" style="margin:4px 0"><button id="cfgReset">이 타임프레임 값 지우기 (기본값으로)</button></div>
-      <div class="m" style="font-size:11px;line-height:1.6">위에서 고른 타임프레임의 값만 바뀌어요. 그 타임프레임으로 보는 차트에 바로 적용돼요. 각 차트 위 <b>⚙</b> 버튼을 누르면 그 차트의 타임프레임이 바로 선택돼요. "기본값"은 개별 값이 없는 타임프레임에 쓰여요. ✎ 표시 = 개별 값 있음.<br>해당 지표: DVDI 캔들색, MFI</div>
+      <div class="btns" style="margin:4px 0"><button id="cfgReset">이 타임프레임 값 처음으로 되돌리기</button></div>
+      <div class="m" style="font-size:11px;line-height:1.6">위에서 고른 타임프레임의 값만 바뀌어요. 그 타임프레임으로 보는 차트에 바로 적용돼요. 각 차트 위 <b>⚙</b> 버튼을 누르면 그 차트의 타임프레임이 바로 선택돼요. ✎ 표시 = 바꾼 값 있음.<br>해당 지표: DVDI 캔들색, MFI</div>
     </div>
 
     <div class="card" data-tab="set">
@@ -186,7 +186,19 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
 
 <script>
 const KST = 9*3600, $ = id => document.getElementById(id);
-const TFS = [['30s','30초',30000],['1m','1분',60000],['3m','3분',180000],['5m','5분',300000],['15m','15분',900000],['1h','1시간',3600000],['4h','4시간',14400000]];
+const TFS = [['30s','30초',30000],['1m','1분',60000],['2m','2분',120000],['3m','3분',180000],['5m','5분',300000],['10m','10분',600000],['15m','15분',900000],['1h','1시간',3600000]];
+// 바이낸스에 없는 타임프레임: 더 작은 봉을 묶어서 만들기
+const SYN = { '2m':{ base:'1m', bms:60000 }, '10m':{ base:'5m', bms:300000 } };
+const apiTf = tf => SYN[tf] ? SYN[tf].base : tf;
+function aggK(arr, ms, bms){ // 작은 봉 배열 → ms 봉 배열 (첫 묶음이 덜 찼으면 버림)
+  const out = []; let cur = null;
+  for (const b of arr){ const t = Math.floor(b.t/ms)*ms;
+    if (!cur || cur.t !== t){ if (cur) out.push(cur); cur = { t, o:b.o, h:b.h, l:b.l, c:b.c, v:b.v, q:b.q||0, tb:b.tb||0, n:1 }; }
+    else { cur.h = Math.max(cur.h,b.h); cur.l = Math.min(cur.l,b.l); cur.c = b.c; cur.v += b.v; cur.q += b.q||0; cur.tb += b.tb||0; cur.n++; } }
+  if (cur) out.push(cur);
+  if (out.length && out[0].n < ms/bms && out.length > 1) out.shift();
+  return out.map(({n, ...b}) => b);
+}
 const TFMS = Object.fromEntries(TFS.map(x=>[x[0],x[2]]));
 const EX = [
   { id:'binance', name:'바이낸스', color:'#f0b90b', on:true },
@@ -232,7 +244,7 @@ const chartOpts = {
 const lineOpt = c => ({ color:c, lineWidth:1, priceLineVisible:false, lastValueVisible:false, crosshairMarkerVisible:false });
 const volOpt = c => ({ priceScaleId:'vol', priceLineVisible:false, lastValueVisible:false, priceFormat:{type:'volume'}, color:c });
 function makePanel(id, defTf){
-  const root = $(id), P = { id, root, tf: store.get('tf-'+id) || defTf, k:[], gen:0, ws:null, srLines:[], srSig:'' };
+  const root = $(id), P = { id, root, tf: TFMS[store.get('tf-'+id)] ? store.get('tf-'+id) : defTf, k:[], gen:0, ws:null, srLines:[], srSig:'' };
   // 메인(가격) / 구분선 / 보조(매수세) 영역
   const main = document.createElement('div'); main.className = 'mainc';
   const split = document.createElement('div'); split.className = 'split'; split.title = '끌어서 보조차트 높이 조절 · 더블클릭: 기본 높이';
@@ -350,10 +362,10 @@ function fastDraw(){
     const b1 = P1.k[P1.k.length-1]; if (b1 && lastPrec!=null) $('pxB').textContent = b1.c.toFixed(lastPrec);
   });
 }
-const EX_TF = { bybit:{'1m':'1','3m':'3','5m':'5','15m':'15','1h':'60','4h':'240'}, okx:{'1m':'1m','3m':'3m','5m':'5m','15m':'15m','1h':'1H','4h':'4H'}, bitget:{'1m':'1m','3m':'3m','5m':'5m','15m':'15m','1h':'1H','4h':'4H'} };
+const EX_TF = { bybit:{'1m':'1','3m':'3','5m':'5','15m':'15','1h':'60'}, okx:{'1m':'1m','3m':'3m','5m':'5m','15m':'15m','1h':'1H'}, bitget:{'1m':'1m','3m':'3m','5m':'5m','15m':'15m','1h':'1H'} };
 async function loadPanelAgg(P, g){
   P.aggHist = {}; if (P.tf==='30s') return;
-  const s = S.sym, tf = P.tf, need = P.k.length || 500;
+  const s = S.sym, tf = apiTf(P.tf), need = (P.k.length || 500) * (SYN[P.tf] ? 2 : 1);
   const jobs = {
     bybit: async () => { const j = await fj(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}&interval=${EX_TF.bybit[tf]}&limit=1000`); return (j.result?.list||[]).map(x=>[+x[0], +x[6]]); },
     okx: async () => { const inst = okxId(s); let j = await fj(`https://www.okx.com/api/v5/market/candles?instId=${inst}&bar=${EX_TF.okx[tf]}&limit=300`); const out = [...(j.data||[])];
@@ -361,7 +373,7 @@ async function loadPanelAgg(P, g){
       return out.map(x=>[+x[0], +x[7]]); },
     bitget: async () => { const j = await fj(`https://api.bitget.com/api/v2/mix/market/candles?symbol=${s}&productType=usdt-futures&granularity=${EX_TF.bitget[tf]}&limit=1000`); return (j.data||[]).map(x=>[+x[0], +x[6]]); },
   };
-  await Promise.all(Object.entries(jobs).map(async ([id, fn]) => { try { const rows = await fn(); if (g!==P.gen) return; P.aggHist[id] = new Map(rows); } catch(e){} }));
+  await Promise.all(Object.entries(jobs).map(async ([id, fn]) => { try { const rows = await fn(); if (g!==P.gen) return; if (SYN[P.tf]){ const ms = TFMS[P.tf], m = new Map(); rows.forEach(([t,v]) => { const T0 = Math.floor(t/ms)*ms; m.set(T0, (m.get(T0)||0) + v); }); P.aggHist[id] = m; } else P.aggHist[id] = new Map(rows); } catch(e){} }));
   if (g===P.gen){ S.dirty = true; }
 }
 // 봉 하나의 합산 거래대금 (USDT). full=false면 바이낸스만 들어간 값
@@ -384,8 +396,9 @@ async function loadPanel(P){
     if (tf==='30s'){
       const bars = await load30(sym, () => g!==P.gen); if (!bars || g!==P.gen) return; P.k = bars;
     } else {
-      const a = await fj(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=${tf==='1m'?1000:500}`);
-      if (g!==P.gen) return; P.k = a.map(parseK);
+      const sy = SYN[tf], a = await fj(`https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${apiTf(tf)}&limit=${sy ? 1000 : tf==='1m'?1000:500}`);
+      if (g!==P.gen) return;
+      if (sy){ const base = a.map(parseK); P.k = aggK(base, TFMS[tf], sy.bms); P.baseBuf = new Map(base.slice(-12).map(b => [b.t, b])); } else P.k = a.map(parseK);
     }
   } catch(e){ return; }
   P.srSig = ''; renderPanel(P); P.chart.timeScale().scrollToRealTime();
@@ -394,7 +407,7 @@ async function loadPanel(P){
 }
 function connectPanel(P, pi, g){
   if (P.ws){ P.ws.onclose = null; try{ P.ws.close(); }catch(e){} }
-  const tf = P.tf, ws = new WebSocket(BN_PATHS[pi] + (tf==='30s' ? `${S.sym.toLowerCase()}@aggTrade` : `${S.sym.toLowerCase()}@kline_${tf}/${S.sym.toLowerCase()}@aggTrade`));
+  const tf = P.tf, ws = new WebSocket(BN_PATHS[pi] + (tf==='30s' ? `${S.sym.toLowerCase()}@aggTrade` : `${S.sym.toLowerCase()}@kline_${apiTf(tf)}/${S.sym.toLowerCase()}@aggTrade`));
   P.ws = ws; let got = false;
   const guard = setTimeout(()=>{ if (!got && g===P.gen) connectPanel(P, 1-pi, g); }, 10000);
   ws.onmessage = e => {
@@ -403,8 +416,17 @@ function connectPanel(P, pi, g){
     if (tf==='30s'){ if (d.e!=='aggTrade') return; got = true; addTrade30(P.k, d.T, +d.p, +d.q, d.m); fastDraw(); }
     else if (d.e==='aggTrade'){ got = true; liveTrade(P, d); fastDraw(); return; }
     else { const k = d.k; if (!k) return; got = true;
-      const bar = { t:k.t, o:+k.o, h:+k.h, l:+k.l, c:+k.c, v:+k.v, q:+k.q, tb:+k.V }, L = P.k[P.k.length-1];
-      if (L && L.t===bar.t && !k.x){ // 진행 중인 봉: 체결로 만든 최신 값과 합치기 (뒤로 되돌아가지 않게)
+      let bar = { t:k.t, o:+k.o, h:+k.h, l:+k.l, c:+k.c, v:+k.v, q:+k.q, tb:+k.V }, fin = k.x;
+      const sy = SYN[tf];
+      if (sy){ // 작은 봉 갱신 → 같은 묶음의 작은 봉들로 큰 봉 다시 만들기
+        const ms = TFMS[tf], T0 = Math.floor(bar.t/ms)*ms; P.baseBuf = P.baseBuf || new Map(); P.baseBuf.set(bar.t, bar);
+        for (const t of [...P.baseBuf.keys()]) if (t < T0 - ms) P.baseBuf.delete(t);
+        const parts = [...P.baseBuf.values()].filter(b => b.t >= T0 && b.t < T0 + ms).sort((a,b) => a.t-b.t);
+        bar = { t:T0, o:parts[0].o, h:Math.max(...parts.map(b=>b.h)), l:Math.min(...parts.map(b=>b.l)), c:parts[parts.length-1].c, v:parts.reduce((s,b)=>s+b.v,0), q:parts.reduce((s,b)=>s+b.q,0), tb:parts.reduce((s,b)=>s+b.tb,0) };
+        fin = k.x && (k.t + sy.bms >= T0 + ms) && parts.length >= ms/sy.bms;
+      }
+      const L = P.k[P.k.length-1];
+      if (L && L.t===bar.t && !fin){ // 진행 중인 봉: 체결로 만든 최신 값과 합치기 (뒤로 되돌아가지 않게)
         L.o = bar.o; L.h = Math.max(L.h, bar.h); L.l = Math.min(L.l, bar.l); L.v = Math.max(L.v, bar.v); L.q = Math.max(L.q||0, bar.q); L.tb = Math.max(L.tb||0, bar.tb);
       } else upsert(P.k, bar);
     }
@@ -514,7 +536,7 @@ const cfgIsChk = id => $(id).type === 'checkbox';
 const cfgRd = id => cfgIsChk(id) ? $(id).checked : $(id).value;
 const cfgWr = (id, v) => { if (cfgIsChk(id)) $(id).checked = !!v; else $(id).value = v; };
 let TFC = {}; try { TFC = JSON.parse(store.get('tfCfg') || '{}') || {}; } catch(e){ TFC = {}; }
-for (const tf in TFC){ for (const id in TFC[tf]) if (!TF_IDS.includes(id)) delete TFC[tf][id]; if (!Object.keys(TFC[tf]).length) delete TFC[tf]; }
+for (const tf in TFC){ if (!TFMS[tf]){ delete TFC[tf]; continue; } for (const id in TFC[tf]) if (!TF_IDS.includes(id)) delete TFC[tf][id]; if (!Object.keys(TFC[tf]).length) delete TFC[tf]; }
 const COMMON = {}; let CFG_EDIT = 'all';
 function cv(P, id){ const o = P && TFC[P.tf]; if (o && id in o) return o[id]; if (!(id in COMMON)) COMMON[id] = cfgRd(id); return COMMON[id]; }
 
@@ -671,11 +693,11 @@ $('restNow').addEventListener('click', () => { store.set('restManual', String(Da
 TF_IDS.forEach(id => { if ($(id)) COMMON[id] = cfgRd(id); });
 { const box = $('cfgTfBtns'), has = tf => TFC[tf] && Object.keys(TFC[tf]).length, nameOf = tf => (TFS.find(x => x[0]===tf) || [tf,tf])[1] + '봉';
   const draw = () => {
-    if (!box.children.length) box.innerHTML = TFS.map(x => '<button data-tf="'+x[0]+'"></button>').join('') + '<button data-tf="all"></button>';
+    if (!box.children.length) box.innerHTML = TFS.map(x => '<button data-tf="'+x[0]+'"></button>').join('');
     [...box.children].forEach(b => { const tf = b.dataset.tf; b.classList.toggle('cur', CFG_EDIT===tf); b.textContent = tf==='all' ? '기본값' : (TFS.find(x => x[0]===tf)[1] + (has(tf) ? ' ✎' : '')); });
     const used = [P1, P2].filter(P => (P===P1 || $('dual').checked) && P.tf===CFG_EDIT).map(P => P===P1 ? '왼쪽' : '오른쪽');
     $('cfgNow').innerHTML = CFG_EDIT==='all' ? '지금 바꾸는 값: <span class="y">기본값</span> <span class="m" style="font-weight:400;font-size:12px">(개별 값 없는 타임프레임 전체)</span>'
-      : '지금 바꾸는 값: <span class="y">' + nameOf(CFG_EDIT) + '</span> <span class="m" style="font-weight:400;font-size:12px">' + (used.length ? '(' + used.join('·') + ' 차트에 적용 중)' : '(지금 이 타임프레임 차트 없음)') + (has(CFG_EDIT) ? '' : ' · 아직 기본값과 같음') + '</span>';
+      : '지금 바꾸는 값: <span class="y">' + nameOf(CFG_EDIT) + '</span> <span class="m" style="font-weight:400;font-size:12px">' + (used.length ? '(' + used.join('·') + ' 차트에 적용 중)' : '(지금 이 타임프레임 차트 없음)') + (has(CFG_EDIT) ? '' : ' · 아직 바꾼 값 없음') + '</span>';
     $('cfgReset').disabled = CFG_EDIT==='all' || !has(CFG_EDIT);
   };
   const show = () => { const o = CFG_EDIT==='all' ? {} : (TFC[CFG_EDIT] || {}); TF_IDS.forEach(id => { if ($(id)) cfgWr(id, id in o ? o[id] : COMMON[id]); }); draw(); };
@@ -802,9 +824,10 @@ async function ensureRange(P, tReal){
   P.backfilling = true; const g = P.gen; let n = 0;
   try {
     while (P.k.length && tReal < P.k[0].t && n++ < 12){
-      const a = await fj(`https://fapi.binance.com/fapi/v1/klines?symbol=${S.sym}&interval=${P.tf}&limit=1500&endTime=${P.k[0].t-1}`);
+      const sy = SYN[P.tf], a = await fj(`https://fapi.binance.com/fapi/v1/klines?symbol=${S.sym}&interval=${apiTf(P.tf)}&limit=1500&endTime=${P.k[0].t-1}`);
       if (g !== P.gen || !a.length) break;
-      P.k = a.map(parseK).concat(P.k);
+      const add = sy ? aggK(a.map(parseK), TFMS[P.tf], sy.bms) : a.map(parseK); if (!add.length) break;
+      P.k = add.concat(P.k);
     }
   } catch(e){}
   P.backfilling = false;
