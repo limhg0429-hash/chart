@@ -99,6 +99,13 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
     <div class="tabs"><button data-t="trade" class="on">매매</button><button data-t="set">설정</button></div>
 
     <div class="card" data-tab="set">
+      <h3>설정 적용 대상</h3>
+      <div class="row"><span>바꿀 타임프레임</span><select id="cfgTf"></select></div>
+      <div class="btns" style="margin:4px 0"><button id="cfgReset">이 타임프레임 개별 설정 지우기</button></div>
+      <div class="m" style="font-size:11px;line-height:1.6">"모든 타임프레임"에서 바꾸면 기본값이 바뀌어요. 특정 타임프레임을 고르고 바꾸면 그 타임프레임 차트에만 적용돼요 (DVDI, Pressure Dots, MFI, 청산·큰 체결 표시). 큰 체결 기준값(자동/고정, 민감도)과 💎☠🚀 신호(3분봉 고정)는 공통이에요.<br><span id="cfgInfo" style="color:#e5b80b"></span></div>
+    </div>
+
+    <div class="card" data-tab="set">
       <h3>DVDI 캔들색</h3>
       <div class="row"><label><input type="checkbox" id="dvdiOn" checked> 캔들 색을 DVDI로 바꾸기</label></div>
       <div class="row"><span>샘플 기간</span><input id="dvdiPer" type="number" min="2" max="200" value="13"></div>
@@ -366,7 +373,7 @@ function fastDraw(){
   if (fastPend) return; fastPend = true;
   requestAnimationFrame(() => { fastPend = false;
     PANELS.forEach(P => { const b = P.k[P.k.length-1]; if (!b || (P===P2 && !$('dual').checked)) return;
-      try { const cU = candleOf(P.k, P.k.length-1); if ($('dvdiOn').checked){ const dc = dvdiColors(P.k), cc = dc[dc.length-1]; cU.color = cc; cU.borderColor = cc; cU.wickColor = cc; } P.cand.update(cU); } catch(e){} });
+      try { const cU = candleOf(P.k, P.k.length-1); if (cv(P,'dvdiOn')){ const dc = dvdiColors(P.k, P), cc = dc[dc.length-1]; cU.color = cc; cU.borderColor = cc; cU.wickColor = cc; } P.cand.update(cU); } catch(e){} });
     const b1 = P1.k[P1.k.length-1]; if (b1 && lastPrec!=null) $('pxB').textContent = b1.c.toFixed(lastPrec);
   });
 }
@@ -528,6 +535,15 @@ function layoutBands(P){
   P.bandSep.forEach((sp, j) => { if (j < n-1){ sp.style.display = ''; sp.style.top = ((j+1)/n*100)+'%'; } else sp.style.display = 'none'; });
 }
 
+// ---------- 타임프레임별 설정 ----------
+const TF_IDS = ['dvdiOn','dvdiPer','dvdiSm','dvdiF','dvdiS','pdOn','pdLen','pdHi','pdMode','mfiLen','mfiSm','mfiSmLen','flowM','lqOn','lqMin','lqSide','lqLbl','bgOn','bgLbl'];
+const cfgIsChk = id => $(id).type === 'checkbox';
+const cfgRd = id => cfgIsChk(id) ? $(id).checked : $(id).value;
+const cfgWr = (id, v) => { if (cfgIsChk(id)) $(id).checked = !!v; else $(id).value = v; };
+let TFC = {}; try { TFC = JSON.parse(store.get('tfCfg') || '{}') || {}; } catch(e){ TFC = {}; }
+const COMMON = {}; let CFG_EDIT = 'all';
+function cv(P, id){ const o = P && TFC[P.tf]; if (o && id in o) return o[id]; if (!(id in COMMON)) COMMON[id] = cfgRd(id); return COMMON[id]; }
+
 // ---------- 청산 / 큰 체결 (LiquidityMapperFast 방식 참고, MIT) ----------
 const FL = { sym:null, liq:[], big:[], stats:[], open:new Map(), seen:new Set(), okxCt:1, dirtySave:false, thrCache:{t:0,v:null} };
 const FL_WIN = 10, FL_FLOOR = 25000, LIQ_KEEP = 7*864e5, BIG_KEEP = 12*3600e3;
@@ -611,14 +627,14 @@ function flowMarks(P, T){
   const k = P.k; if (!k.length) return [];
   const ms = TFMS[P.tf], t0 = k[0].t, t1 = k[k.length-1].t + ms, bars = new Map();
   const slot = t => { if (t < t0 || t >= t1) return null; const i = barIdx(P, t); if (i < 0 || t >= k[i].t + ms) return null; let o = bars.get(i); if (!o){ o = { b:0, s:0, lq:0, sq:0 }; bars.set(i, o); } return o; };
-  const lqMn = Math.max(100, +$('lqMin').value || 5000);
-  if ($('lqOn').checked){
-    const sd = $('lqSide').value;
+  const lqMn = Math.max(100, +cv(P,'lqMin') || 5000);
+  if (cv(P,'lqOn')){
+    const sd = cv(P,'lqSide');
     for (const x of FL.liq){ if (x[3] < lqMn) continue; if (sd === 'long' && x[1] !== -1) continue; if (sd === 'short' && x[1] !== 1) continue; const o = slot(x[0]); if (!o) continue; if (x[1] === -1) o.lq += x[3]; else o.sq += x[3]; }
   }
-  const thr = $('bgOn').checked ? bigThr() : null;
+  const thr = cv(P,'bgOn') ? bigThr() : null;
   if (thr){ for (const x of FL.big){ if (x[3] < thr) continue; const o = slot(x[0]); if (!o) continue; if (x[1] === 1) o.b += x[3]; else o.s += x[3]; } }
-  const out = [], lqL = $('lqLbl').checked, bgL = $('bgLbl').checked;
+  const out = [], lqL = !!cv(P,'lqLbl'), bgL = !!cv(P,'bgLbl');
   const sz = (v, base) => Math.min(2.2, Math.max(0.8, 0.8 + 0.45*Math.log2(Math.max(1, v/base))));
   for (const [i,o] of bars){ const time = T(k[i]);
     if (o.lq) out.push({ time, position:'belowBar', color:'#f59e0b', shape:'circle', size:sz(o.lq, lqMn), text: lqL ? '롱청 '+fmtUsd(o.lq) : '' });
@@ -629,14 +645,14 @@ function flowMarks(P, T){
   if (P === P1){
     const since = FL.liq.length ? new Date(FL.liq[0][0] + KST*1000).toISOString().slice(5,16).replace('T',' ') : null;
     $('lqStat').textContent = '저장된 청산 ' + FL.liq.length + '건' + (since ? ' (' + since + '부터)' : ' (아직 없음)');
-    $('bgStat').textContent = thr ? '지금 기준 $' + fmtUsd(thr) + ' 이상' : ($('bgOn').checked ? '기준 계산 중… (체결 데이터 모으는 중)' : '');
+    $('bgStat').textContent = thr ? '지금 기준 $' + fmtUsd(thr) + ' 이상' : (cv(P,'bgOn') ? '기준 계산 중… (체결 데이터 모으는 중)' : '');
   }
   return out;
 }
 
 // ---------- 렌더 ----------
-function dvdiColors(k){
-  const per = Math.max(2, +$('dvdiPer').value || 13), sm = Math.max(1, +$('dvdiSm').value || 6), fm = +$('dvdiF').value || 2.618, smu = +$('dvdiS').value || 4.236;
+function dvdiColors(k, P){
+  const per = Math.max(2, +cv(P,'dvdiPer') || 13), sm = Math.max(1, +cv(P,'dvdiSm') || 6), fm = +cv(P,'dvdiF') || 2.618, smu = +cv(P,'dvdiS') || 4.236;
   const ema = t => { const a = 2/(t+1); let v = null; return x => (v = (v==null || v===0) ? x : v + (x - v)*a); };
   const eP1 = ema(per), eP2 = ema(sm), eN1 = ema(per), eN2 = ema(sm);
   const tlF = () => { const w = per*2-1, e1 = ema(w), e2 = ema(w); let prev = null, tl = null; return (x, m) => { const r = prev==null ? 0 : Math.abs(x - prev); prev = x; const s = e2(e1(r))*m; const p = tl==null ? x : tl; tl = x > p ? Math.max(p, x - s) : Math.min(p, x + s); return tl; }; };
@@ -652,8 +668,8 @@ function dvdiColors(k){
   return out;
 }
 function dotMarks(P, T){
-  if (!$('pdOn').checked) return [];
-  const k = P.k, n = k.length - 1, N = Math.max(1, +$('pdLen').value || 10), hi = Math.min(95, Math.max(50.5, +$('pdHi').value || 55)), lo = 100 - hi, zero = $('pdMode').value === 'zero';
+  if (!cv(P,'pdOn')) return [];
+  const k = P.k, n = k.length - 1, N = Math.max(1, +cv(P,'pdLen') || 10), hi = Math.min(95, Math.max(50.5, +cv(P,'pdHi') || 55)), lo = 100 - hi, zero = cv(P,'pdMode') === 'zero';
   const out = []; let prev = null, sb = 0, sv = 0;
   for (let i=0;i<n;i++){
     const b = k[i]; if (!(b.tb >= 0) || !(b.v > 0)) { prev = null; continue; }
@@ -679,14 +695,14 @@ function renderPanel(P){
   if (!k.length){ P.lineMap = new Map(); if (P.flowLbl) P.flowLbl.textContent = ''; P.dLine.setData([]); P.dHist.setData([]); P.dLine.setData([]); P.cand.setMarkers([]); P.cand.setData([]); P.e20.setData([]); P.e50.setData([]); P.vol.setData([]); P.bg.setData([]); EX.forEach(e=>P.stack[e.id].setData([])); return; }
   const prec = precisionFor(k[k.length-1].c);
   if (P.prec !== prec){ P.prec = prec; P.cand.applyOptions({ priceFormat:{ type:'price', precision:prec, minMove:Math.pow(10,-prec) } }); }
-  const dCol = $('dvdiOn').checked ? dvdiColors(k) : null;
+  const dCol = cv(P,'dvdiOn') ? dvdiColors(k, P) : null;
   P.cand.setData(k.map((b,i)=>{ const c = candleOf(k, i); if (dCol){ c.color = dCol[i]; c.borderColor = dCol[i]; c.wickColor = dCol[i]; } return c; }));
   const ln = arr => k.map((b,i)=>arr[i]==null ? { time:T(b) } : { time:T(b), value:arr[i] });
   P.e20.setData([]); P.e50.setData([]);
   { // 매수 우위 % = (시장가 매수 − 시장가 매도) / 거래량
     const d = k.map(b => b.v ? (2*(b.tb||0) - b.v) / b.v * 100 : 0);
     P.dHist.setData([]);
-    const N = Math.max(2, +(P.flowNInp?.value) || 10), M = Math.max(1, +($('flowM')?.value) || 5);
+    const N = Math.max(2, +(P.flowNInp?.value) || 10), M = Math.max(1, +cv(P,'flowM') || 5);
     // 지수 가중(EMA): 큰 봉 하나가 들어오고 빠질 때 선이 절벽처럼 튀지 않게
     const al = 2/(N+1); let eb = null, ev = null;
     const line = k.map((b,i) => { const tb = b.tb||0; if (eb==null){ eb = tb; ev = b.v; } else { eb = al*tb + (1-al)*eb; ev = al*b.v + (1-al)*ev; } return i < N-1 ? { time:T(b) } : { time:T(b), value: ev ? eb/ev*100 : 50 }; });
@@ -704,7 +720,7 @@ function renderPanel(P){
     const series = {}; const av = k.map(b => aggBar(P, b).v);
     if (IND_ON.cmf){ const out = k.map((b,i) => { if (i < 19) return { time:T(b) }; let a=0, v=0; for (let j=i-19;j<=i;j++){ const r=k[j].h-k[j].l; a += (r>0 ? ((k[j].c-k[j].l)-(k[j].h-k[j].c))/r : 0)*av[j]; v += av[j]; } return { time:T(b), value: v ? a/v : 0 }; }); P.ind.cmf.setData(out); series.cmf = out; } else P.ind.cmf.setData([]);
     if (IND_ON.mfi){
-      const L = Math.max(2, +$('mfiLen').value || 14), SM = $('mfiSm').checked, SL = Math.max(2, +$('mfiSmLen').value || 5);
+      const L = Math.max(2, +cv(P,'mfiLen') || 14), SM = !!cv(P,'mfiSm'), SL = Math.max(2, +cv(P,'mfiSmLen') || 5);
       const tp = k.map(b=>(b.h+b.l+b.c)/3);
       const raw = k.map((b,i) => { if (i < L) return null; let pos=0, neg=0; for (let j=i-L+1;j<=i;j++){ const mf = tp[j]*av[j]; if (tp[j]>tp[j-1]) pos+=mf; else if (tp[j]<tp[j-1]) neg+=mf; } return neg ? 100-100/(1+pos/neg) : 100; });
       const vals = SM ? raw.map((v,i) => { if (v==null || i < L+SL-1) return null; let s=0; for (let j=i-SL+1;j<=i;j++) s += raw[j]; return s/SL; }) : raw;
@@ -792,6 +808,19 @@ document.querySelectorAll('.indChk').forEach(cb => { cb.checked = !!IND_ON[cb.va
 ['flowM'].forEach(id => { const el0 = $(id); const sv = store.get(id); if (sv) el0.value = sv; el0.addEventListener('input', () => { store.set(id, el0.value); render(); }); });
 ['lqOn','lqLbl','bgOn','bgLbl'].forEach(id => { const el0 = $(id), sv = store.get(id); if (sv!=null) el0.checked = sv==='1'; el0.addEventListener('change', () => { store.set(id, el0.checked?'1':'0'); render(); }); });
 ['lqMin','lqSide','bgMode','bgK','bgMin','bgFix'].forEach(id => { const el0 = $(id), sv = store.get(id); if (sv) el0.value = sv; const f = () => { if (el0.value !== ''){ store.set(id, el0.value); FL.thrCache.t = 0; render(); } }; el0.addEventListener('input', f); el0.addEventListener('change', f); });
+TF_IDS.forEach(id => COMMON[id] = cfgRd(id));
+{ const tsel = $('cfgTf'), tfName = tf => (TFS.find(x=>x[0]===tf)||[tf,tf])[1];
+  const fill = () => { const cur = tsel.value || CFG_EDIT; tsel.innerHTML = '<option value="all">모든 타임프레임 (기본값)</option>' + TFS.map(x => '<option value="'+x[0]+'">'+x[1]+'봉만'+(TFC[x[0]] && Object.keys(TFC[x[0]]).length ? ' ✎' : '')+'</option>').join(''); tsel.value = cur; };
+  const info = () => { const on = TFS.filter(x => TFC[x[0]] && Object.keys(TFC[x[0]]).length).map(x => x[1]); $('cfgInfo').textContent = on.length ? '개별 설정 있음: ' + on.join(', ') : ''; $('cfgReset').disabled = CFG_EDIT === 'all'; fill(); };
+  const show = () => { const o = CFG_EDIT === 'all' ? {} : (TFC[CFG_EDIT] || {}); TF_IDS.forEach(id => cfgWr(id, id in o ? o[id] : COMMON[id])); info(); };
+  fill(); info();
+  tsel.addEventListener('change', () => { CFG_EDIT = tsel.value; show(); });
+  $('cfgReset').addEventListener('click', () => { if (CFG_EDIT === 'all') return; delete TFC[CFG_EDIT]; store.set('tfCfg', JSON.stringify(TFC)); show(); render(); });
+  const h = e => { const id = e.target && e.target.id; if (!TF_IDS.includes(id)) return;
+    if (CFG_EDIT === 'all'){ COMMON[id] = cfgRd(id); return; }
+    e.stopImmediatePropagation(); (TFC[CFG_EDIT] = TFC[CFG_EDIT] || {})[id] = cfgRd(id); store.set('tfCfg', JSON.stringify(TFC)); info(); render(); };
+  const asd0 = document.querySelector('aside'); asd0.addEventListener('input', h, true); asd0.addEventListener('change', h, true);
+}
 $('dual').addEventListener('change', e => { $('p2').style.display = e.target.checked ? '' : 'none'; render(); });
 function updateBasis(){
   const b = S.k1.length ? S.k1[S.k1.length-1].c : null, m = S.mexc.last, prec = lastPrec ?? 2;
