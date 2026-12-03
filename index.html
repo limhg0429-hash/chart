@@ -110,7 +110,7 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
       <div id="cfgTfBtns" class="tfbtns"></div>
       <div id="cfgNow" style="margin:6px 0 2px;font-weight:700"></div>
       <div class="btns" style="margin:4px 0"><button id="cfgReset">이 타임프레임 값 처음으로 되돌리기</button></div>
-      <div class="m" style="font-size:11px;line-height:1.6">위에서 고른 타임프레임의 값만 바뀌어요. 그 타임프레임으로 보는 차트에 바로 적용돼요. 각 차트 위 <b>⚙</b> 버튼을 누르면 그 차트의 타임프레임이 바로 선택돼요. ✎ 표시 = 바꾼 값 있음.<br>해당 지표: DVDI 캔들색, MFI x3, VPT x3</div>
+      <div class="m" style="font-size:11px;line-height:1.6">위에서 고른 타임프레임의 값만 바뀌어요. 그 타임프레임으로 보는 차트에 바로 적용돼요. 각 차트 위 <b>⚙</b> 버튼을 누르면 그 차트의 타임프레임이 바로 선택돼요. ✎ 표시 = 바꾼 값 있음.<br>해당 지표: VPA 삼각형, MFI x3, VPT x3</div>
     </div>
 
     <div class="card" data-tab="set">
@@ -129,20 +129,6 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
         <span style="color:#ef4444">▼</span> 숏: VPA 빨강(거래량 적은데 몸통 큰 음봉) + 컬러바 빨강·파랑·주황<br>
         기본은 1분봉 차트에만 켜져 있어요. 다른 타임프레임은 위 "타임프레임별 지표 설정"에서 켜요. 마감된 봉만, 바이낸스 거래량 기준.<br>
         SOL 1분 30일 검증: 하루 약 146번, 승률 40.2% (무작위 41.3%)
-      </div>
-    </div>
-
-    <div class="card" data-tab="set">
-      <h3>DVDI 캔들색</h3>
-      <div class="row"><label><input type="checkbox" id="dvdiOn" checked> 캔들 색을 DVDI로 바꾸기</label></div>
-      <div class="row"><span>샘플 기간</span><input id="dvdiPer" type="number" min="2" max="200" value="13"></div>
-      <div class="row"><span>스무딩 기간</span><input id="dvdiSm" type="number" min="1" max="100" value="6"></div>
-      <div class="row"><span>빠른 기준선 배수</span><input id="dvdiF" type="number" min="0.1" max="20" step="0.1" value="2.618"></div>
-      <div class="row"><span>느린 기준선 배수</span><input id="dvdiS" type="number" min="0.1" max="20" step="0.1" value="4.236"></div>
-      <div class="m" style="font-size:11px;margin-top:4px;line-height:1.6">
-        <span style="color:#05ffa6">■</span> 강한 상승 · <span style="color:#ff0a70">■</span> 강한 하락<br>
-        <span style="color:#fde68a">■</span> 약세(상승·하락 힘 약해짐) · <span style="color:#6b7280">■</span> 중립<br>
-        거래량 늘 때·줄 때의 가격 흐름(PVI·NVI)을 비교해요. 각 차트의 타임프레임 기준으로 계산해요. 진행 중인 봉은 색이 바뀔 수 있어요.
       </div>
     </div>
 
@@ -392,7 +378,7 @@ function fastDraw(){
   if (fastPend) return; fastPend = true;
   requestAnimationFrame(() => { fastPend = false;
     PANELS.forEach(P => { const b = P.k[P.k.length-1]; if (!b || (P===P2 && !$('dual').checked)) return;
-      try { const cU = candleOf(P.k, P.k.length-1); if (cv(P,'dvdiOn')){ const dc = dvdiColors(P.k, P), cc = dc[dc.length-1]; cU.color = cc; cU.borderColor = cc; cU.wickColor = cc; } P.cand.update(cU); } catch(e){} });
+      try { const cU = candleOf(P.k, P.k.length-1); P.cand.update(cU); } catch(e){} });
     const b1 = P1.k[P1.k.length-1]; if (b1 && lastPrec!=null) $('pxB').textContent = b1.c.toFixed(lastPrec);
   });
 }
@@ -590,7 +576,7 @@ function layoutBands(P){
 }
 
 // ---------- 타임프레임별 설정 ----------
-const TF_IDS = ['vpaOn','vpaAvg','vpaSma','vpaLb','dvdiOn','dvdiPer','dvdiSm','dvdiF','dvdiS','flowM','mfiOn','vptOn','mfiL1On','mfiLen1','mfiL2On','mfiLen2','mfiL3On','mfiLen3','mfiSm','mfiSmLen','mfiHi','mfiLo','vptL1On','vptLen1','vptL2On','vptLen2','vptL3On','vptLen3','vptSm','vptSmLen','vptHi','vptLo'];
+const TF_IDS = ['vpaOn','vpaAvg','vpaSma','vpaLb','flowM','mfiOn','vptOn','mfiL1On','mfiLen1','mfiL2On','mfiLen2','mfiL3On','mfiLen3','mfiSm','mfiSmLen','mfiHi','mfiLo','vptL1On','vptLen1','vptL2On','vptLen2','vptL3On','vptLen3','vptSm','vptSmLen','vptHi','vptLo'];
 const cfgIsChk = id => $(id).type === 'checkbox';
 const cfgRd = id => cfgIsChk(id) ? $(id).checked : $(id).value;
 const cfgWr = (id, v) => { if (cfgIsChk(id)) $(id).checked = !!v; else $(id).value = v; };
@@ -638,7 +624,7 @@ function renderPanel(P){
   if (!k.length){ P.lineMap = new Map(); if (P.flowLbl) P.flowLbl.textContent = ''; P.dLine.setData([]); P.dHist.setData([]); P.dLine.setData([]); P.cand.setMarkers([]); P.cand.setData([]); P.e20.setData([]); P.e50.setData([]); P.vol.setData([]); P.bg.setData([]); EX.forEach(e=>P.stack[e.id].setData([])); return; }
   const prec = precisionFor(k[k.length-1].c);
   if (P.prec !== prec){ P.prec = prec; P.cand.applyOptions({ priceFormat:{ type:'price', precision:prec, minMove:Math.pow(10,-prec) } }); }
-  const dCol = cv(P,'dvdiOn') ? dvdiColors(k, P) : null;
+  const dCol = null;
   P.cand.setData(k.map((b,i)=>{ const c = candleOf(k, i); if (dCol){ c.color = dCol[i]; c.borderColor = dCol[i]; c.wickColor = dCol[i]; } return c; }));
   const ln = arr => k.map((b,i)=>arr[i]==null ? { time:T(b) } : { time:T(b), value:arr[i] });
   P.e20.setData([]); P.e50.setData([]);
@@ -755,8 +741,6 @@ $('exList')?.addEventListener('change', ev => {
 });
 
 
-{ const dv = $('dvdiOn'), sv = store.get('dvdiOn'); if (sv!=null) dv.checked = sv==='1'; dv.addEventListener('change', () => { store.set('dvdiOn', dv.checked?'1':'0'); render(); }); }
-['dvdiPer','dvdiSm','dvdiF','dvdiS'].forEach(id => { const el0 = $(id), sv = store.get(id); if (sv) el0.value = sv; el0.addEventListener('input', () => { if (+el0.value > 0){ store.set(id, el0.value); render(); } }); });
 { const asd = document.querySelector('aside'), btns = asd.querySelectorAll('.tabs button'); const setTab = t => { asd.dataset.cur = t; btns.forEach(b => b.classList.toggle('on', b.dataset.t===t)); store.set('sideTab', t); };
   btns.forEach(b => b.addEventListener('click', () => setTab(b.dataset.t))); setTab(store.get('sideTab') || 'trade'); }
 { const so = $('sigOn'), sv = store.get('sigOn'); if (sv!=null) so.checked = sv==='1'; so.addEventListener('change', () => { store.set('sigOn', so.checked?'1':'0'); render(); }); }
