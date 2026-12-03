@@ -119,6 +119,15 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
     </div>
 
     <div class="card" data-tab="set">
+      <h3>거래량 막대</h3>
+      <div class="row"><span>표시 방식</span><select id="volMode"><option value="delta">델타 (매수−매도)</option><option value="cb">컬러바</option></select></div>
+      <div class="m" style="font-size:11px;margin-top:4px;line-height:1.6">
+        델타: 막대 높이 = |시장가 매수 − 시장가 매도|, <span style="color:#22c55e">초록</span> 매수 우세 · <span style="color:#ef4444">빨강</span> 매도 우세. 바이낸스 체결 기준(다른 거래소는 매수·매도 구분이 없어요).<br>
+        컬러바: 4개 거래소 합산 거래량을 10봉 전과 비교해 색칠.
+      </div>
+    </div>
+
+    <div class="card" data-tab="set">
       <h3>VPA 삼각형 (진입 신호)</h3>
       <div class="row"><label><input type="checkbox" id="vpaOn"> 삼각형 표시</label></div>
       <div class="row"><span>VPA 평균 길이 (봉)</span><input id="vpaAvg" type="number" min="2" max="200" value="30"></div>
@@ -707,8 +716,12 @@ function renderPanel(P){
     P.vol.setData(k.map(b=> covered(b) ? { time:T(b) } : { time:T(b), value:b.q, color: P.tf==='30s' ? (b.c>=b.o?upC:dnC) : oldC }));
   } else {
     EX.forEach(e => P.stack[e.id].setData([]));
-    const VV = volArr(P), LBc = Math.max(1, +cv(P,'vpaLb') || 10);
-    P.vol.setData(k.map((b,i)=>({ time:T(b), value:VV[i], color: cbColor(k, VV, i, LBc) })));
+    if ($('volMode').value === 'delta'){
+      P.vol.setData(k.map(b => { if (!(b.tb >= 0) || !(b.v > 0)) return { time:T(b) }; const d = (2*b.tb - b.v) * b.c; return { time:T(b), value:Math.abs(d), color: d >= 0 ? 'rgba(34,197,94,.75)' : 'rgba(239,68,68,.75)' }; }));
+    } else {
+      const VV = volArr(P), LBc = Math.max(1, +cv(P,'vpaLb') || 10);
+      P.vol.setData(k.map((b,i)=>({ time:T(b), value:VV[i], color: cbColor(k, VV, i, LBc) })));
+    }
   }
   // 필터 배경
   P.bg.setData([]);
@@ -718,7 +731,7 @@ function render(){
   lastPrec = precisionFor(S.k1[S.k1.length-1].c);
   S.sigs = computeSigs();
   PANELS.forEach(P => { if (P===P2 && !$('dual').checked) return; renderPanel(P); });
-  $('volLegend').innerHTML = 'total'==='stack' ? EX.filter(e=>e.on).map(e=>`<span><span class="dot" style="background:${e.color}"></span>${e.name}</span>`).join('') : '합산 거래량';
+  $('volLegend').innerHTML = 'total'==='stack' ? EX.filter(e=>e.on).map(e=>`<span><span class="dot" style="background:${e.color}"></span>${e.name}</span>`).join('') : ($('volMode').value==='delta' ? '델타 거래량 (바이낸스)' : '합산 거래량');
   $('pxB').textContent = S.k1[S.k1.length-1].c.toFixed(lastPrec);
   updateBasis(); renderVolPanel();
 
@@ -753,6 +766,7 @@ $('exList')?.addEventListener('change', ev => {
 
 { const asd = document.querySelector('aside'), btns = asd.querySelectorAll('.tabs button'); const setTab = t => { asd.dataset.cur = t; btns.forEach(b => b.classList.toggle('on', b.dataset.t===t)); store.set('sideTab', t); };
   btns.forEach(b => b.addEventListener('click', () => setTab(b.dataset.t))); setTab(store.get('sideTab') || 'trade'); }
+{ const vm = $('volMode'), sv = store.get('volMode'); if (sv) vm.value = sv; vm.addEventListener('change', () => { store.set('volMode', vm.value); render(); }); }
 { const so = $('sigOn'), sv = store.get('sigOn'); if (sv!=null) so.checked = sv==='1'; so.addEventListener('change', () => { store.set('sigOn', so.checked?'1':'0'); render(); }); }
 { const jc = $('joinC'), sv = store.get('joinC'); if (sv!=null) jc.checked = sv==='1'; jc.addEventListener('change', () => { store.set('joinC', jc.checked?'1':'0'); render(); }); }
 ['flowM'].forEach(id => { const el0 = $(id); const sv = store.get(id); if (sv) el0.value = sv; el0.addEventListener('input', () => { store.set(id, el0.value); render(); }); });
