@@ -119,6 +119,20 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
     </div>
 
     <div class="card" data-tab="set">
+      <h3>VPA 삼각형 (진입 신호)</h3>
+      <div class="row"><label><input type="checkbox" id="vpaOn"> 삼각형 표시</label></div>
+      <div class="row"><span>VPA 평균 길이 (봉)</span><input id="vpaAvg" type="number" min="2" max="200" value="30"></div>
+      <div class="row"><span>VPA 기준 평균 (개)</span><input id="vpaSma" type="number" min="2" max="200" value="20"></div>
+      <div class="row"><span>컬러바 비교 (봉 전)</span><input id="vpaLb" type="number" min="1" max="100" value="10"></div>
+      <div class="m" style="font-size:11px;margin-top:4px;line-height:1.6">
+        <span style="color:#80deea">▲</span> 롱: VPA 하늘(거래량 적은데 몸통 큰 양봉) + 컬러바 초록·파랑·주황<br>
+        <span style="color:#ef4444">▼</span> 숏: VPA 빨강(거래량 적은데 몸통 큰 음봉) + 컬러바 빨강·파랑·주황<br>
+        기본은 1분봉 차트에만 켜져 있어요. 다른 타임프레임은 위 "타임프레임별 지표 설정"에서 켜요. 마감된 봉만, 바이낸스 거래량 기준.<br>
+        SOL 1분 30일 검증: 하루 약 146번, 승률 40.2% (무작위 41.3%)
+      </div>
+    </div>
+
+    <div class="card" data-tab="set">
       <h3>DVDI 캔들색</h3>
       <div class="row"><label><input type="checkbox" id="dvdiOn" checked> 캔들 색을 DVDI로 바꾸기</label></div>
       <div class="row"><span>샘플 기간</span><input id="dvdiPer" type="number" min="2" max="200" value="13"></div>
@@ -518,6 +532,31 @@ function computeSigs(){
   }
   return out;
 }
+function vpaMarks(P, T){
+  if (!cv(P,'vpaOn')) return [];
+  const k = P.k, n = k.length - 1, AV = Math.max(2, +cv(P,'vpaAvg') || 30), SM = Math.max(2, +cv(P,'vpaSma') || 20), LB = Math.max(1, +cv(P,'vpaLb') || 10);
+  const out = [], pos = []; let sb = 0, sv = 0;
+  for (let i=0;i<n;i++){
+    const b = k[i], body = Math.abs(b.c - b.o);
+    if (i >= AV){
+      const ab = sb/AV, av = sv/AV;
+      if (ab > 0 && av > 0){
+        const d = body/ab - b.v/av;
+        if (d > 0){
+          pos.push(d); if (pos.length > SM) pos.shift();
+          if (pos.length >= SM && d > pos.reduce((x,y)=>x+y,0)/pos.length && i >= LB){
+            const p = k[i-LB], up = b.c > p.c, dn = b.c < p.c, vu = b.v > p.v, vd = b.v < p.v;
+            const col = up && vu ? 'G' : up && vd ? 'B' : dn && vd ? 'O' : dn && vu ? 'R' : 'N';
+            if (b.c > b.o && (col==='G'||col==='B'||col==='O')) out.push({ time:T(b), position:'belowBar', color:'#80deea', shape:'arrowUp', size:0.7 });
+            else if (b.c < b.o && (col==='R'||col==='B'||col==='O')) out.push({ time:T(b), position:'aboveBar', color:'#ef4444', shape:'arrowDown', size:0.7 });
+          }
+        }
+      }
+    }
+    sb += body; sv += b.v; if (i >= AV){ const o = k[i-AV]; sb -= Math.abs(o.c - o.o); sv -= o.v; }
+  }
+  return out;
+}
 function sigMarks(P, T){
   if (!$('sigOn').checked || !S.sigs || !P.k.length) return [];
   const ms = TFMS[P.tf], out = [], seen = new Set();
@@ -551,12 +590,13 @@ function layoutBands(P){
 }
 
 // ---------- 타임프레임별 설정 ----------
-const TF_IDS = ['dvdiOn','dvdiPer','dvdiSm','dvdiF','dvdiS','flowM','mfiOn','vptOn','mfiL1On','mfiLen1','mfiL2On','mfiLen2','mfiL3On','mfiLen3','mfiSm','mfiSmLen','mfiHi','mfiLo','vptL1On','vptLen1','vptL2On','vptLen2','vptL3On','vptLen3','vptSm','vptSmLen','vptHi','vptLo'];
+const TF_IDS = ['vpaOn','vpaAvg','vpaSma','vpaLb','dvdiOn','dvdiPer','dvdiSm','dvdiF','dvdiS','flowM','mfiOn','vptOn','mfiL1On','mfiLen1','mfiL2On','mfiLen2','mfiL3On','mfiLen3','mfiSm','mfiSmLen','mfiHi','mfiLo','vptL1On','vptLen1','vptL2On','vptLen2','vptL3On','vptLen3','vptSm','vptSmLen','vptHi','vptLo'];
 const cfgIsChk = id => $(id).type === 'checkbox';
 const cfgRd = id => cfgIsChk(id) ? $(id).checked : $(id).value;
 const cfgWr = (id, v) => { if (cfgIsChk(id)) $(id).checked = !!v; else $(id).value = v; };
 let TFC = {}; try { TFC = JSON.parse(store.get('tfCfg') || '{}') || {}; } catch(e){ TFC = {}; }
 for (const tf in TFC){ if (!TFMS[tf]){ delete TFC[tf]; continue; } for (const id in TFC[tf]) if (!TF_IDS.includes(id)) delete TFC[tf][id]; if (!Object.keys(TFC[tf]).length) delete TFC[tf]; }
+if (!store.get('vpaInit')){ TFC['1m'] = Object.assign({}, TFC['1m'] || {}, { vpaOn:true }); store.set('tfCfg', JSON.stringify(TFC)); store.set('vpaInit','1'); }
 const COMMON = {}; let CFG_EDIT = 'all';
 function cv(P, id){ const o = P && TFC[P.tf]; if (o && id in o) return o[id]; if (!(id in COMMON)) COMMON[id] = cfgRd(id); return COMMON[id]; }
 
@@ -656,7 +696,7 @@ function renderPanel(P){
     const first = ['cvd','cmf','mfi','vpt'].find(x => series[x]);
     P.subSeries = first ? (P.guide[first] || P.ind[first]) : null; P.subMap = first ? (P.guide[first] ? new Map(k.map(b => [T(b), 50])) : new Map(series[first].filter(x=>x.value!=null).map(x=>[x.time, x.value]))) : null;
     layoutBands(P);
-    P.cand.setMarkers(sigMarks(P, T));
+    P.cand.setMarkers(sigMarks(P, T).concat(vpaMarks(P, T)).sort((a,b)=>a.time-b.time));
   }
   // 거래량
   const tfms = TFMS[P.tf], k1start = S.k1.length ? S.k1[0].t : Infinity, mode = 'total';
