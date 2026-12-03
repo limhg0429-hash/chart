@@ -125,9 +125,9 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
       <div class="row"><span>VPA 기준 평균 (개)</span><input id="vpaSma" type="number" min="2" max="200" value="20"></div>
       <div class="row"><span>컬러바 비교 (봉 전)</span><input id="vpaLb" type="number" min="1" max="100" value="10"></div>
       <div class="m" style="font-size:11px;margin-top:4px;line-height:1.6">
-        <span style="color:#80deea">▲</span> 롱: VPA 하늘(거래량 적은데 몸통 큰 양봉) + 컬러바 초록·파랑·주황<br>
+        <span style="color:#22c55e">▲</span> 롱: VPA 하늘(거래량 적은데 몸통 큰 양봉) + 컬러바 초록·파랑·주황<br>
         <span style="color:#ef4444">▼</span> 숏: VPA 빨강(거래량 적은데 몸통 큰 음봉) + 컬러바 빨강·파랑·주황<br>
-        기본은 1분봉 차트에만 켜져 있어요. 다른 타임프레임은 위 "타임프레임별 지표 설정"에서 켜요. 마감된 봉만, 바이낸스 거래량 기준.<br>
+        신호가 뜬 캔들은 초록·빨강으로 칠해져요. 기본은 1분봉 차트에만 켜져 있어요. 다른 타임프레임은 위 "타임프레임별 지표 설정"에서 켜요. 마감된 봉만, 바이낸스 거래량 기준.<br>
         SOL 1분 30일 검증: 하루 약 146번, 승률 40.2% (무작위 41.3%)
       </div>
     </div>
@@ -518,7 +518,11 @@ function computeSigs(){
   }
   return out;
 }
+const VPA_UP = '#22c55e', VPA_DN = '#ef4444';
 function vpaMarks(P, T){
+  return vpaSigs(P).map(s => { const b = P.k[s.i]; return s.side > 0 ? { time:T(b), position:'belowBar', color:VPA_UP, shape:'arrowUp', size:0.7 } : { time:T(b), position:'aboveBar', color:VPA_DN, shape:'arrowDown', size:0.7 }; });
+}
+function vpaSigs(P){
   if (!cv(P,'vpaOn')) return [];
   const k = P.k, n = k.length - 1, AV = Math.max(2, +cv(P,'vpaAvg') || 30), SM = Math.max(2, +cv(P,'vpaSma') || 20), LB = Math.max(1, +cv(P,'vpaLb') || 10);
   const out = [], pos = []; let sb = 0, sv = 0;
@@ -533,8 +537,8 @@ function vpaMarks(P, T){
           if (pos.length >= SM && d > pos.reduce((x,y)=>x+y,0)/pos.length && i >= LB){
             const p = k[i-LB], up = b.c > p.c, dn = b.c < p.c, vu = b.v > p.v, vd = b.v < p.v;
             const col = up && vu ? 'G' : up && vd ? 'B' : dn && vd ? 'O' : dn && vu ? 'R' : 'N';
-            if (b.c > b.o && (col==='G'||col==='B'||col==='O')) out.push({ time:T(b), position:'belowBar', color:'#80deea', shape:'arrowUp', size:0.7 });
-            else if (b.c < b.o && (col==='R'||col==='B'||col==='O')) out.push({ time:T(b), position:'aboveBar', color:'#ef4444', shape:'arrowDown', size:0.7 });
+            if (b.c > b.o && (col==='G'||col==='B'||col==='O')) out.push({ i, side:1 });
+            else if (b.c < b.o && (col==='R'||col==='B'||col==='O')) out.push({ i, side:-1 });
           }
         }
       }
@@ -624,8 +628,8 @@ function renderPanel(P){
   if (!k.length){ P.lineMap = new Map(); if (P.flowLbl) P.flowLbl.textContent = ''; P.dLine.setData([]); P.dHist.setData([]); P.dLine.setData([]); P.cand.setMarkers([]); P.cand.setData([]); P.e20.setData([]); P.e50.setData([]); P.vol.setData([]); P.bg.setData([]); EX.forEach(e=>P.stack[e.id].setData([])); return; }
   const prec = precisionFor(k[k.length-1].c);
   if (P.prec !== prec){ P.prec = prec; P.cand.applyOptions({ priceFormat:{ type:'price', precision:prec, minMove:Math.pow(10,-prec) } }); }
-  const dCol = null;
-  P.cand.setData(k.map((b,i)=>{ const c = candleOf(k, i); if (dCol){ c.color = dCol[i]; c.borderColor = dCol[i]; c.wickColor = dCol[i]; } return c; }));
+  const dCol = null, vCol = new Map(vpaSigs(P).map(s => [s.i, s.side > 0 ? VPA_UP : VPA_DN]));
+  P.cand.setData(k.map((b,i)=>{ const c = candleOf(k, i); const vc = vCol.get(i); if (vc){ c.color = vc; c.borderColor = vc; c.wickColor = vc; } return c; }));
   const ln = arr => k.map((b,i)=>arr[i]==null ? { time:T(b) } : { time:T(b), value:arr[i] });
   P.e20.setData([]); P.e50.setData([]);
   { // 매수 우위 % = (시장가 매수 − 시장가 매도) / 거래량
