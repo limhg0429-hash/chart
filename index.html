@@ -118,6 +118,24 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
     </div>
 
     <div class="card" data-tab="set">
+      <h3>MSB · 오더블럭 (LuxAlgo)</h3>
+      <div class="row"><label><input type="checkbox" id="msbOn" checked> 표시</label></div>
+      <div class="row"><span>피벗 길이 (봉)</span><input id="msbPiv" type="number" min="1" max="50" value="7"></div>
+      <div class="row"><span>MSB 모멘텀 Z-점수</span><input id="msbZ" type="number" min="0.1" max="5" step="0.1" value="0.5"></div>
+      <div class="row"><span>최대 오더블럭 수</span><input id="msbMax" type="number" min="1" max="100" value="10"></div>
+      <div class="row"><span>표시 방식</span><select id="msbMode"><option value="hist">기록 (뚫린 OB 회색)</option><option value="present">현재만 (뚫린 OB 숨김)</option></select></div>
+      <div class="row"><label><input type="checkbox" id="msbHp"> 고확률(HP-OB)만 표시</label></div>
+      <div class="row"><label><input type="checkbox" id="msbExt"> 뚫린 OB 연장 (최근 2개, 50봉)</label></div>
+      <div class="row"><label><input type="checkbox" id="msbOvl"> 겹치는 OB 숨기기</label></div>
+      <div class="m" style="font-size:11px;margin-top:4px;line-height:1.6">
+        <span style="color:#089981">━ MSB</span> / <span style="color:#f23645">━ MSB</span>: 직전 피벗 고점(저점)을 종가로 돌파하고 가격 변화 Z-점수가 기준을 넘은 봉. 피벗 가격에 선을 그어요.<br>
+        박스: 돌파 직전의 반대 색 캔들(최대 10봉 전) 고가~저가, 점선은 가운데(POC). 오른쪽 숫자는 점수 = min(100, |Z|×20 + 거래량 백분위×0.5).
+        <span style="color:#1de9b6">밝은 색</span> = 점수 80 초과 HP-OB. 가격이 박스 반대편 끝을 넘으면 뚫린 것으로 보고 회색 처리.<br>
+        LuxAlgo 원본 로직 그대로, 마감된 봉만, 차트 타임프레임 기준. 세션 구간·통계표는 넣지 않았어요.
+      </div>
+    </div>
+
+    <div class="card" data-tab="set">
       <h3>VPA 삼각형 (진입 신호)</h3>
       <div class="row"><label><input type="checkbox" id="vpaOn"> 삼각형 표시</label></div>
       <div class="row"><span>VPA 평균 길이 (봉)</span><input id="vpaAvg" type="number" min="2" max="200" value="30"></div>
@@ -256,6 +274,7 @@ function makePanel(id, defTf){
   const sub = document.createElement('div'); sub.className = 'subc'; sub.style.height = (+store.get('subH2-'+id) || 260) + 'px';
   root.appendChild(main); root.appendChild(split); root.appendChild(sub);
   P.main = main; P.subEl = sub;
+  { const cv0 = document.createElement('canvas'); cv0.className = 'msbCv'; cv0.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:3'; main.appendChild(cv0); P.msbCv = cv0; }
   const opts = { ...chartOpts, rightPriceScale:{ borderColor:'#262c36', minimumWidth:72 } };
   P.chart = LightweightCharts.createChart(main, { ...opts, timeScale:{ ...chartOpts.timeScale, visible:false } });
   P.sub = LightweightCharts.createChart(sub, opts);
@@ -506,6 +525,87 @@ function stateAt(t){ // 표시 봉 시각 → 해당 1분봉 상태
 
 
 const VPA_UP = '#22c55e', VPA_DN = '#ef4444';
+// ---------- MSB · 오더블럭 (LuxAlgo Market Structure Break & OB Probability Toolkit 이식) ----------
+function msbCompute(P){
+  const k = P.k, last = k.length - 1, out = { lines:[], obs:[], nMsb:0 };
+  if (!cv(P,'msbOn') || last < 60) return out;
+  const len = Math.max(1, +cv(P,'msbPiv') || 7), zth = +cv(P,'msbZ') || 0.5, maxOb = Math.max(1, +cv(P,'msbMax') || 10), hideOvl = !!cv(P,'msbOvl');
+  const n = last; // 마감된 봉만 (0 .. n-1)
+  let lastPh = null, lastPl = null, lastPhIdx = null, lastPlIdx = null;
+  const obs = [];
+  const pc = i => k[i].c - k[i-1].c;
+  for (let i=1;i<n;i++){
+    // 모멘텀 Z (50봉 SMA / 모표준편차)
+    let z = null;
+    if (i >= 50){ let s=0, s2=0; for (let j=i-49;j<=i;j++){ const d = pc(j); s += d; s2 += d*d; } const m = s/50, sd = Math.sqrt(Math.max(0, s2/50 - m*m)); if (sd > 0) z = (pc(i) - m)/sd; }
+    // 피벗 (i-len 이 좌우 len 봉 중 극값)
+    const c = i - len;
+    if (c - len >= 0){
+      let isH = true, isL = true;
+      for (let j=c-len;j<=c+len && (isH||isL);j++){ if (j===c) continue; if (j<c ? k[j].h >= k[c].h : k[j].h > k[c].h) isH = false; if (j<c ? k[j].l <= k[c].l : k[j].l < k[c].l) isL = false; }
+      if (isH){ lastPh = k[c].h; lastPhIdx = c; }
+      if (isL){ lastPl = k[c].l; lastPlIdx = c; }
+    }
+    const bull = z!=null && lastPh!=null && k[i].c > lastPh && k[i-1].c <= lastPh && z > zth;
+    const bear = !bull && z!=null && lastPl!=null && k[i].c < lastPl && k[i-1].c >= lastPl && z < -zth;
+    if (bull || bear){
+      out.nMsb++;
+      out.lines.push(bull ? { i1:lastPhIdx, i2:i, p:lastPh, bull:true } : { i1:lastPlIdx, i2:i, p:lastPl, bull:false });
+      let ob = 0; for (let j=1;j<=10 && i-j>=0;j++){ const b = k[i-j]; if (bull ? b.c < b.o : b.c > b.o){ ob = j; break; } }
+      const top = k[i-ob].h, bot = k[i-ob].l;
+      let vp = 0; if (i >= 100){ let cnt = 0; for (let j=i-100;j<i;j++) if (k[j].v <= k[i].v) cnt++; vp = cnt; }
+      const score = Math.min(100, Math.abs(z)*20 + vp*0.5);
+      let ovl = false;
+      if (hideOvl) for (const o of obs) if (!o.mit && ((top <= o.top && top >= o.bot) || (bot <= o.top && bot >= o.bot))){ ovl = true; break; }
+      if (!ovl) obs.push({ i0:i-ob, top, bot, bull, score, hp: score > 80, mit:false, mitBar:0 });
+      if (bull) lastPh = null; else lastPl = null;
+    }
+    for (const o of obs) if (!o.mit && (o.bull ? k[i].l < o.bot : k[i].h > o.top)){ o.mit = true; o.mitBar = i; }
+    if (obs.length > maxOb) obs.shift();
+  }
+  out.obs = obs; out.n = n;
+  return out;
+}
+function msbDraw(P){
+  const cvs = P.msbCv; if (!cvs) return;
+  const el = P.main, w = el.clientWidth, h = el.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (cvs.width !== Math.round(w*dpr) || cvs.height !== Math.round(h*dpr)){ cvs.width = Math.round(w*dpr); cvs.height = Math.round(h*dpr); cvs.style.width = w+'px'; cvs.style.height = h+'px'; }
+  const c = cvs.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,h);
+  const R = P.msb; if (!R || !P.k.length || (!R.lines.length && !R.obs.length)) return;
+  let pw = w; try { pw = w - P.chart.priceScale('right').width(); } catch(e){}
+  c.save(); c.beginPath(); c.rect(0,0,pw,h); c.clip();
+  const ts = P.chart.timeScale(), X = i => ts.logicalToCoordinate(i), Y = p => P.cand.priceToCoordinate(p);
+  const present = cv(P,'msbMode') === 'present', hpOnly = !!cv(P,'msbHp'), ext = !!cv(P,'msbExt'), cur = R.n;
+  const BULL = '8,153,129', BEAR = '242,54,69', HB = '29,233,182', HR = '255,82,82', GR = '128,128,128';
+  c.font = '11px "Malgun Gothic", sans-serif';
+  for (const L of R.lines){
+    const x1 = X(L.i1), x2 = X(L.i2), y = Y(L.p); if (x1==null || x2==null || y==null) continue;
+    const col = L.bull ? 'rgb('+BULL+')' : 'rgb('+BEAR+')';
+    c.strokeStyle = col; c.lineWidth = 1; c.setLineDash([]); c.beginPath(); c.moveTo(x1, y); c.lineTo(x2, y); c.stroke();
+    c.fillStyle = col; c.textAlign = 'center'; c.fillText('MSB', (x1+x2)/2, L.bull ? y - 4 : y + 12);
+  }
+  c.textAlign = 'left';
+  let mitCount = 0;
+  for (let q = R.obs.length - 1; q >= 0; q--){
+    const o = R.obs[q];
+    if (hpOnly && !o.hp) continue;
+    let right, col, fillA, lineA;
+    if (!o.mit){ right = cur + 15; col = o.hp ? (o.bull ? HB : HR) : (o.bull ? BULL : BEAR); fillA = o.hp ? .20 : .15; lineA = o.hp ? .6 : .4; }
+    else {
+      if (present) continue;
+      mitCount++; const extend = ext && mitCount <= 2 && (cur - o.mitBar <= 50);
+      right = extend ? cur + 15 : o.mitBar; col = GR; fillA = .10; lineA = .3;
+    }
+    const x1 = X(o.i0), x2 = X(right), yt = Y(o.top), yb = Y(o.bot); if ([x1,x2,yt,yb].some(v=>v==null)) continue;
+    c.fillStyle = 'rgba('+col+','+fillA+')'; c.fillRect(x1, yt, x2-x1, yb-yt);
+    c.strokeStyle = 'rgba('+col+','+lineA+')'; c.setLineDash([4,3]); c.strokeRect(x1, yt, x2-x1, yb-yt);
+    const yp = Y((o.top+o.bot)/2); if (yp!=null){ c.strokeStyle = 'rgba('+col+','+(o.mit ? .2 : (o.hp ? .6 : .3))+')'; c.beginPath(); c.moveTo(x1, yp); c.lineTo(x2, yp); c.stroke(); }
+    c.setLineDash([]);
+    const xl = X((o.mit && right===o.mitBar) ? o.mitBar : cur + 18);
+    if (xl!=null && yp!=null){ c.fillStyle = o.mit ? 'rgba(128,128,128,.5)' : 'rgb('+(o.hp ? (o.bull?HB:HR) : (o.bull?BULL:BEAR))+')'; c.fillText(Math.round(o.score)+'%' + (o.hp && !o.mit ? ' HP' : ''), xl + 2, yp + 4); }
+  }
+  c.restore();
+}
 function vpaMarks(P, T){
   return vpaSigs(P).map(s => { const b = P.k[s.i]; return s.side > 0 ? { time:T(b), position:'belowBar', color:VPA_UP, shape:'arrowUp', size:0.7 } : { time:T(b), position:'aboveBar', color:VPA_DN, shape:'arrowDown', size:0.7 }; });
 }
@@ -560,7 +660,10 @@ function layoutBands(P){
 }
 
 // ---------- 타임프레임별 설정 ----------
-const TF_IDS = ['vpaOn','vpaAvg','vpaSma','vpaLb','flowM','mfiOn','mfiL1On','mfiLen1','mfiL2On','mfiLen2','mfiL3On','mfiLen3','mfiSm','mfiSmLen','mfiHi','mfiLo'];
+const MSB_IDS = ['msbOn','msbPiv','msbZ','msbMax','msbMode','msbHp','msbExt','msbOvl'];
+MSB_IDS.forEach(id => { const el0 = $(id), sv = store.get('c-'+id); if (sv!=null){ if (el0.type==='checkbox') el0.checked = sv==='1'; else el0.value = sv; }
+  const f = () => { store.set('c-'+id, el0.type==='checkbox' ? (el0.checked?'1':'0') : el0.value); setTimeout(render); }; el0.addEventListener('input', f); el0.addEventListener('change', f); });
+const TF_IDS = ['msbOn','msbPiv','msbZ','msbMax','msbMode','msbHp','msbExt','msbOvl','vpaOn','vpaAvg','vpaSma','vpaLb','flowM','mfiOn','mfiL1On','mfiLen1','mfiL2On','mfiLen2','mfiL3On','mfiLen3','mfiSm','mfiSmLen','mfiHi','mfiLo'];
 const cfgIsChk = id => $(id).type === 'checkbox';
 const cfgRd = id => cfgIsChk(id) ? $(id).checked : $(id).value;
 const cfgWr = (id, v) => { if (cfgIsChk(id)) $(id).checked = !!v; else $(id).value = v; };
@@ -582,6 +685,7 @@ function tickRest(){
   else ban.style.display = 'none';
 }
 setInterval(tickRest, 1000);
+setInterval(() => { [P1, P2].forEach(P => { try { if (P.root.offsetParent !== null) msbDraw(P); } catch(e){} }); }, 120);
 
 // ---------- 렌더 ----------
 function dvdiColors(k, P){
@@ -667,6 +771,7 @@ function renderPanel(P){
     P.subSeries = first ? (P.guide[first] || P.ind[first]) : null; P.subMap = first ? (P.guide[first] ? new Map(k.map(b => [T(b), 50])) : new Map(series[first].filter(x=>x.value!=null).map(x=>[x.time, x.value]))) : null;
     layoutBands(P);
     P.cand.setMarkers(vpaMarks(P, T).sort((a,b)=>a.time-b.time));
+    P.msb = msbCompute(P); msbDraw(P);
   }
   // 거래량
   const tfms = TFMS[P.tf], k1start = S.k1.length ? S.k1[0].t : Infinity, mode = 'total';
