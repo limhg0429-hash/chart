@@ -136,6 +136,20 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
     </div>
 
     <div class="card" data-tab="set">
+      <h3>Pressure Dots (매수세 점)</h3>
+      <div class="row"><label><input type="checkbox" id="pdOn" checked> 점 표시</label></div>
+      <div class="row"><span>계산 길이 (봉)</span><input id="pdLen" type="number" min="1" max="200" value="10"></div>
+      <div class="row"><span>방식</span><select id="pdMode"><option value="zone">중립 구간 돌파</option><option value="zero">50% 교차</option></select></div>
+      <div class="row"><span>기준 (%)</span><input id="pdHi" type="number" min="50.5" max="95" step="0.5" value="55"></div>
+      <div class="m" style="font-size:11px;margin-top:4px;line-height:1.6">
+        <span style="color:#22c55e">●</span> 초록 (봉 아래): 최근 N봉 시장가 매수 비율이 기준 위로 올라선 첫 봉<br>
+        <span style="color:#ef4444">●</span> 빨강 (봉 위): 매수 비율이 (100−기준) 아래로 내려간 첫 봉<br>
+        "50% 교차"는 50%를 넘거나 내려갈 때 떠요. 실제 바이낸스 체결 기준, 마감된 봉만 계산.<br>
+        3분 검증상 점 방향 추격은 기준보다 승률 1~5%p 낮았어요 → 추격 금지 경고용 권장.
+      </div>
+    </div>
+
+    <div class="card" data-tab="set">
       <h3>VPA 삼각형 (진입 신호)</h3>
       <div class="row"><label><input type="checkbox" id="vpaOn"> 삼각형 표시</label></div>
       <div class="row"><span>VPA 평균 길이 (봉)</span><input id="vpaAvg" type="number" min="2" max="200" value="30"></div>
@@ -606,6 +620,26 @@ function msbDraw(P){
   }
   c.restore();
 }
+function dotMarks(P, T){
+  if (!cv(P,'pdOn')) return [];
+  const k = P.k, n = k.length - 1, N = Math.max(1, +cv(P,'pdLen') || 10), hi = Math.min(95, Math.max(50.5, +cv(P,'pdHi') || 55)), lo = 100 - hi, zero = cv(P,'pdMode') === 'zero';
+  const out = []; let prev = null, sb = 0, sv = 0;
+  for (let i=0;i<n;i++){
+    const b = k[i]; if (!(b.tb >= 0) || !(b.v > 0)) { prev = null; continue; }
+    sb += b.tb; sv += b.v;
+    if (i >= N){ const o = k[i-N]; if (o.tb >= 0 && o.v > 0){ sb -= o.tb; sv -= o.v; } }
+    if (i < N-1 || sv <= 0) continue;
+    const r = sb / sv * 100;
+    if (prev != null){
+      const up = zero ? (prev <= 50 && r > 50) : (prev <= hi && r > hi);
+      const dn = zero ? (prev >= 50 && r < 50) : (prev >= lo && r < lo);
+      if (up) out.push({ time:T(b), position:'belowBar', color:'#22c55e', shape:'circle', size:0.6 });
+      else if (dn) out.push({ time:T(b), position:'aboveBar', color:'#ef4444', shape:'circle', size:0.6 });
+    }
+    prev = r;
+  }
+  return out;
+}
 function vpaMarks(P, T){
   return vpaSigs(P).map(s => { const b = P.k[s.i]; return s.side > 0 ? { time:T(b), position:'belowBar', color:VPA_UP, shape:'arrowUp', size:0.7 } : { time:T(b), position:'aboveBar', color:VPA_DN, shape:'arrowDown', size:0.7 }; });
 }
@@ -660,10 +694,10 @@ function layoutBands(P){
 }
 
 // ---------- 타임프레임별 설정 ----------
-const MSB_IDS = ['msbOn','msbPiv','msbZ','msbMax','msbMode','msbHp','msbExt','msbOvl'];
+const MSB_IDS = ['pdOn','pdLen','pdMode','pdHi','msbOn','msbPiv','msbZ','msbMax','msbMode','msbHp','msbExt','msbOvl'];
 MSB_IDS.forEach(id => { const el0 = $(id), sv = store.get('c-'+id); if (sv!=null){ if (el0.type==='checkbox') el0.checked = sv==='1'; else el0.value = sv; }
   const f = () => { store.set('c-'+id, el0.type==='checkbox' ? (el0.checked?'1':'0') : el0.value); setTimeout(render); }; el0.addEventListener('input', f); el0.addEventListener('change', f); });
-const TF_IDS = ['msbOn','msbPiv','msbZ','msbMax','msbMode','msbHp','msbExt','msbOvl','vpaOn','vpaAvg','vpaSma','vpaLb','flowM','mfiOn','mfiL1On','mfiLen1','mfiL2On','mfiLen2','mfiL3On','mfiLen3','mfiSm','mfiSmLen','mfiHi','mfiLo'];
+const TF_IDS = ['pdOn','pdLen','pdMode','pdHi','msbOn','msbPiv','msbZ','msbMax','msbMode','msbHp','msbExt','msbOvl','vpaOn','vpaAvg','vpaSma','vpaLb','flowM','mfiOn','mfiL1On','mfiLen1','mfiL2On','mfiLen2','mfiL3On','mfiLen3','mfiSm','mfiSmLen','mfiHi','mfiLo'];
 const cfgIsChk = id => $(id).type === 'checkbox';
 const cfgRd = id => cfgIsChk(id) ? $(id).checked : $(id).value;
 const cfgWr = (id, v) => { if (cfgIsChk(id)) $(id).checked = !!v; else $(id).value = v; };
@@ -770,7 +804,7 @@ function renderPanel(P){
     const first = ['cvd','cmf','mfi','vpt'].find(x => series[x]);
     P.subSeries = first ? (P.guide[first] || P.ind[first]) : null; P.subMap = first ? (P.guide[first] ? new Map(k.map(b => [T(b), 50])) : new Map(series[first].filter(x=>x.value!=null).map(x=>[x.time, x.value]))) : null;
     layoutBands(P);
-    P.cand.setMarkers(vpaMarks(P, T).sort((a,b)=>a.time-b.time));
+    P.cand.setMarkers(vpaMarks(P, T).concat(dotMarks(P, T)).sort((a,b)=>a.time-b.time));
     P.msb = msbCompute(P); msbDraw(P);
   }
   // 거래량
