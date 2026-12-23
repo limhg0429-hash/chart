@@ -17,6 +17,9 @@
   button:hover{border-color:#4b5563}
   .pill{padding:2px 8px;border-radius:99px;background:#1d232c;color:var(--mut)}
   main{flex:1;display:flex;min-height:0}
+body.asideOff aside{display:none !important}
+#asideBtn{margin-left:auto;padding:3px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer;font-size:12px}
+#asideBtn:hover{border-color:#4b5563}
   #charts{flex:1;min-width:0;display:flex;flex-direction:row}
   .pane{flex:1;min-width:0;position:relative;display:flex;flex-direction:column}
   .mainc{flex:1;min-height:0;position:relative}
@@ -82,6 +85,7 @@ aside[data-cur="trade"] .card[data-tab="set"], aside[data-cur="set"] .card[data-
   <span id="conn" class="pill">연결 중…</span>
   <label><input type="checkbox" id="dual" checked> 2화면</label>
   <label title="각 캔들의 시가를 직전 캔들 종가에 맞춰서 이어 보이게 해요 (표시만 바뀌고 계산은 그대로)"><input type="checkbox" id="joinC" checked> 캔들 이어 보기</label>
+  <button id="asideBtn" title="오른쪽 패널 열기/닫기 (단축키 \\)">패널 닫기 ▶</button>
 </header>
 <main>
   <div id="charts" style="position:relative"><div id="restBan"></div>
@@ -1281,6 +1285,13 @@ async function start(){
 }
 $('sym').addEventListener('change', e => { S.sym = e.target.value; start(); });
 showLog(); calc(); start();
+
+// ---------- 오른쪽 패널 열기/닫기 ----------
+{ const btn = document.getElementById('asideBtn');
+  const setAside = off => { document.body.classList.toggle('asideOff', off); btn.textContent = off ? '◀ 패널 열기' : '패널 닫기 ▶'; store.set('asideOff', off ? '1' : '0'); window.dispatchEvent(new Event('resize')); };
+  btn.addEventListener('click', () => setAside(!document.body.classList.contains('asideOff')));
+  window.addEventListener('keydown', e => { const t = e.target, tag = t && t.tagName; if (tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA'||(t&&t.isContentEditable)) return; if (e.ctrlKey||e.altKey||e.metaKey) return; if (e.key==='\\'){ e.preventDefault(); btn.click(); } });
+  setAside(store.get('asideOff') === '1'); }
 </script>
 </body>
 </html>
